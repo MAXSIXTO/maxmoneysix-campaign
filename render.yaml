@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: maxmoneysix-campaign
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /ok
+    envVars:
+      - key: BROWSERLESS_TOKEN
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: RUN_HOUR_UTC
+        value: "6"
+      - key: RUN_MINUTE_UTC
+        value: "0"

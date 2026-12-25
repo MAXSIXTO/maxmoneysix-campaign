@@ -1,0 +1,23 @@
+{
+  "notice": "Use only approved photos of each person. Leave image_url empty until the photo is provided.",
+  "actors": [
+    {
+      "id": "maximo",
+      "name": "Maximo",
+      "role": "Men's look",
+      "outfit": "MAXMONEYSIX LEGACY fitted black western shirt, black jeans, black boots, black cowboy hat and gold buckle belt",
+      "outfit_short": "black western shirt, black jeans, black boots and a black cowboy hat",
+      "image_url": "",
+      "notes": "Approved photo of Maximo in the MAXMONEYSIX LEGACY look."
+    },
+    {
+      "id": "la-patrona",
+      "name": "La Patrona",
+      "role": "Women's look",
+      "outfit": "MAXMONEYSIX black and gold embroidered shirt, dark jeans, gold PATRONA belt, black cowboy hat and burgundy boots",
+      "outfit_short": "black and gold embroidered shirt, dark jeans, gold PATRONA belt and a black cowboy hat",
+      "image_url": "",
+      "notes": "Approved photo of La Patrona in the MAXMONEYSIX look."
+    }
+  ]
+}
