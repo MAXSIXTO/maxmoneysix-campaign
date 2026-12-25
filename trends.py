@@ -70,6 +70,14 @@ export default async function ({ page, context }) {
 """
 
 
+def browserless_token() -> str:
+    return (os.environ.get("BROWSERLESS_TOKEN") or os.environ.get("BROWSERLESS") or "").strip()
+
+
+def youtube_key() -> str:
+    return (os.environ.get("YOUTUBE_API_KEY") or os.environ.get("YOUTUBE") or "").strip()
+
+
 def looks_like_format(title: str) -> bool:
     low = title.lower()
     if any(word in low for word in SKIP_WORDS):
@@ -191,7 +199,7 @@ def scan_vendored(keyword: str, now: float) -> tuple[list[dict], str]:
 
 
 def scan_browserless(keyword: str, now: float) -> tuple[list[dict], str]:
-    token = os.environ.get("BROWSERLESS_TOKEN", "").strip()
+    token = browserless_token()
     if not token:
         return [], "skipped: BROWSERLESS_TOKEN not set"
     body = json.dumps({"code": BROWSERLESS_JS, "context": {"url": "https://www.tiktok.com/explore"}}).encode("utf-8")
@@ -249,7 +257,7 @@ def scan_tikwm(keyword: str, now: float) -> tuple[list[dict], str]:
 
 
 def scan_youtube(keyword: str, now: float) -> tuple[list[dict], str]:
-    key = os.environ.get("YOUTUBE_API_KEY", "").strip()
+    key = youtube_key()
     if not key:
         return [], "skipped: YOUTUBE_API_KEY not set"
     query = urllib.parse.urlencode({
@@ -322,7 +330,7 @@ def scan(limit: int = 20, keyword: str = "") -> dict:
     rows += vendors
     # Browserless adds a second TikTok feed when a token is set. When the
     # vendored scraper gives no rows, Browserless is the fallback.
-    if vendors and not os.environ.get("BROWSERLESS_TOKEN", "").strip():
+    if vendors and not browserless_token():
         sources["browserless"] = "skipped: BROWSERLESS_TOKEN not set"
     else:
         bl_rows, bl_err = scan_browserless(keyword, now)
