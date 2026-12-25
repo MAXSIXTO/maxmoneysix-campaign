@@ -31,7 +31,18 @@ WORDS_PER_SECOND = 2.5
 
 
 def load_products(path: Path = PRODUCTS_PATH) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
+    """Read products.json and merge any products-*.json part files next to it."""
+    config = json.loads(path.read_text(encoding="utf-8"))
+    products = list(config.get("products", []))
+    for part in sorted(path.parent.glob("products-*.json")):
+        try:
+            extra = json.loads(part.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(extra, list):
+            products.extend(extra)
+    config["products"] = products
+    return config
 
 
 def load_actors(path: Path = ACTORS_PATH) -> dict:
