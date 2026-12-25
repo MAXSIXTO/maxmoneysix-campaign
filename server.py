@@ -17,6 +17,9 @@ Endpoints:
   POST /daily             run the daily job now: scan trends + build today's queue
   GET /trends/latest      latest trend scan JSON
   GET /schedule           24/7 scheduler state and last daily job
+  GET /tiktok/login       start TikTok sandbox login
+  GET /tiktok/callback    TikTok redirect target; prints TIKTOK_REFRESH_TOKEN to logs
+  GET /tiktok/status      true/false: are TikTok keys set and is a token present
 
 The scheduler thread runs the daily job once per UTC day (see jobs.py).
 
@@ -30,9 +33,13 @@ import html
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -49,6 +56,12 @@ ID_RE = re.compile(r"^[a-z0-9-]+$")
 
 STATE_LOCK = threading.Lock()
 LAST_RUN: dict | None = None
+
+TIKTOK_STATE = secrets.token_urlsafe(16)
+TIKTOK_TOKEN: dict | None = None
+TIKTOK_AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
+TIKTOK_TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/"
+TIKTOK_SCOPE = "user.info.basic,video.upload"
 
 
 class RunError(Exception):
@@ -193,6 +206,16 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
         self.send_bytes(body, "application/json; charset=utf-8", status)
 
+    def send_html(self, body: str, status: int = 200) -> None:
+        self.send_bytes(body.encode("utf-8"), "text/html; charset=utf-8", status)
+
+    def send_redirect(self, url: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", url)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
@@ -301,6 +324,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"scheduler": jobs.scheduler_state(), "last_daily": jobs.load_last()})
             return
 
+        if path == "/tiktok/login":
+            self.handle_tiktok_login()
+            return
+
+        if path == "/tiktok/callback":
+            self.handle_tiktok_callback(parse_qs(parsed.query))
+            return
+
+        if path == "/tiktok/status":
+            self.send_json({
+                "configured": bool(os.environ.get("TIKTOK_CLIENT_KEY") and os.environ.get("TIKTOK_CLIENT_SECRET") and os.environ.get("TIKTOK_REDIRECT_URI")),
+                "connected": bool(TIKTOK_TOKEN or os.environ.get("TIKTOK_REFRESH_TOKEN")),
+            })
+            return
+
         self.send_json({"error": "not found"}, 404)
 
     def do_POST(self) -> None:
@@ -316,6 +354,72 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_daily(parse_qs(parsed.query))
             return
         self.send_json({"error": "not found"}, 404)
+
+    def handle_tiktok_login(self) -> None:
+        key = os.environ.get("TIKTOK_CLIENT_KEY", "")
+        redirect = os.environ.get("TIKTOK_REDIRECT_URI", "")
+        if not key or not redirect:
+            self.send_html(
+                "<p>TikTok is not set up yet. Add TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET "
+                "and TIKTOK_REDIRECT_URI in Render, then deploy again.</p>",
+                400,
+            )
+            return
+        query = urllib.parse.urlencode({
+            "client_key": key,
+            "response_type": "code",
+            "scope": TIKTOK_SCOPE,
+            "redirect_uri": redirect,
+            "state": TIKTOK_STATE,
+        })
+        self.send_redirect(TIKTOK_AUTH_URL + "?" + query)
+
+    def handle_tiktok_callback(self, query: dict) -> None:
+        global TIKTOK_TOKEN
+        state = (query.get("state") or [""])[0]
+        code = (query.get("code") or [""])[0]
+        if not state or not secrets.compare_digest(state, TIKTOK_STATE):
+            self.send_html("<p>Bad state. Open /tiktok/login again.</p>", 403)
+            return
+        if not code:
+            error = (query.get("error") or ["no code"])[0]
+            self.send_html("<p>TikTok did not send a code: " + html.escape(error) + "</p>", 400)
+            return
+        key = os.environ.get("TIKTOK_CLIENT_KEY", "")
+        secret = os.environ.get("TIKTOK_CLIENT_SECRET", "")
+        redirect = os.environ.get("TIKTOK_REDIRECT_URI", "")
+        body = urllib.parse.urlencode({
+            "client_key": key,
+            "client_secret": secret,
+            "code": code,
+            "grant_type": "authorization_code",
+            "redirect_uri": redirect,
+        }).encode("utf-8")
+        request = urllib.request.Request(
+            TIKTOK_TOKEN_URL,
+            data=body,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, ValueError) as exc:
+            self.send_html("<p>TikTok token request failed: " + html.escape(str(exc)) + "</p>", 400)
+            return
+        if not data.get("refresh_token"):
+            error = data.get("error") or data.get("error_description") or "no refresh token"
+            self.send_html("<p>TikTok login failed: " + html.escape(str(error)) + "</p>", 400)
+            return
+        TIKTOK_TOKEN = {
+            "refresh_token": data.get("refresh_token"),
+            "open_id": data.get("open_id"),
+            "expires_in": data.get("expires_in"),
+        }
+        # One-time: copy this value into Render as TIKTOK_REFRESH_TOKEN, then
+        # remove this print line and deploy again.
+        print("TIKTOK_REFRESH_TOKEN=" + str(data.get("refresh_token")), flush=True)
+        self.send_html("<p>Connected. Check your Render logs.</p>")
 
     def handle_daily(self, query: dict) -> None:
         day_text = (query.get("date") or [date.today().isoformat()])[0]
