@@ -1,0 +1,178 @@
+{
+  "brand": "MAXMONEYSIX",
+  "collection": "LEGACY STREETWEAR",
+  "store_url": "https://lareina.homes/",
+  "currency": "USD",
+  "source": "Pulled live from https://lareina.homes/collections/all on 2026-12-25.",
+  "rotation": "One product per day. Default actor is Maximo.",
+  "products": [
+    {
+      "id": "maxmoneysix-legacy-hustle-white-edition",
+      "name": "MAXMONEYSIX LEGACY | HUSTLE — White Edition",
+      "category": "apparel",
+      "price": 89.99,
+      "product_url": "https://lareina.homes/products/maxmoneysix-legacy-hustle-white-edition",
+      "image_url": "https://imgproxy.fourthwall.dev/YGE4LtNgImVNX56JSTXsArMQLiN_Dc9VQECsuPHImuM/w:1200/sm:1/enc/EixHbB_16V1k_ZwL/CEcFYLhajrXKTRKl/qwlRmIIjHpBMaieH/HBlicVRpuYUZRKmd/PO0M3KRHikE1m30o/PkvEmpDU3gIBBlHm/WxA7gtJSgnED40sN/JqkiyQ3D9WrAaH-D/BzbJ6s4oj7wjjCId/QKvbQkFEcyMMVZaR/iC5Q_H2a4Z2-C0oB/u3wiNum-aZ4JB8Xe/mhU4015Wuq2H515t/BFqj_n8DES95GbkQ/BM79Cd-zqpQ.png",
+      "points": [
+        "Built through struggle.",
+        "Worn with purpose."
+      ]
+    },
+    {
+      "id": "la-patrona-legacy-heavyweight-hoodie",
+      "name": "LA PATRONA — Legacy Heavyweight Hoodie",
+      "category": "hoodie",
+      "price": 99.0,
+      "product_url": "https://lareina.homes/products/la-patrona-legacy-heavyweight-hoodie",
+      "image_url": "https://imgproxy.fourthwall.dev/yQbamOCntLocUZAHBv25UXSaji6LhlV9_kk61heDJM8/w:1200/sm:1/enc/4mmiwepiBsDFuevh/8NH9Lo3R2K8YvMXc/d6Q4hWWjgIsCXbwF/yTA-LCFmi7k31KqW/Q1Ga4YI2VWLkzDum/X1Cb-rmf3hXISprI/5dHwHiI0aZhsVT_B/ffIEwQdE77abLlYE/Afm_grPLDJiqvK7_/mxb9SEZZznz_5Gls/LKRNfdRzAYoYglAQ/cGMW8JzxhLdSv38N/uOVtRVJ6vjo3pkAp/6T59W2FTt_MK4MDb/wcccZwcxeIU.png",
+      "points": [
+        "El legado se viste.",
+        "Signature LA PATRONA artwork and the MAXMONEYSIX crown on the right sleeve give this heavyweight hoodie its presence."
+      ]
+    },
+    {
+      "id": "boss-babe-energy-gold-script-hoodie-pullover-sweatshirt-for-women-entrepreneurs-white-black",
+      "name": "Boss Babe Energy Gold Script Hoodie – Pullover Sweatshirt for Women & Entrepreneurs (White / Black)",
+      "category": "hoodie",
+      "price": 79.99,
+      "product_url": "https://lareina.homes/products/boss-babe-energy-gold-script-hoodie-pullover-sweatshirt-for-women-entrepreneurs-white-black",
+      "image_url": "https://imgproxy.fourthwall.dev/GhVLiiW98HAvCVtOvHJ3PVUB2Tjn25rvvMuv1pTpDuE/w:1200/sm:1/enc/2Dr2mll4EHYp-Sdy/-47xX8nHktj92aSz/0ZuPy6h5orkbMA_s/Xn7FBVXTHVpA1BBb/_O30nbhOaKiMMoXp/rhbAhTyMlmoakclo/07HeXYhXIjFNF62D/lrWSrUKgKP6DHo25/2i9Y2-4uGGjPHz00/cS6dR087NogcSLfw/zOZg0OB-pSRcJsxV/cS16L8RkCoLBJVhR/jH8e_IUZbDY6Z9Z7/3cYiw8QA0iVbMZ3L/xBu0LJIjGUg.png",
+      "points": [
+        "Make your exit count.",
+        "Metallic gold-look Boss Babe Energy script runs across the back of this heavyweight pullover."
+      ]
+    },
+    {
+      "id": "la-eina-del-cartel",
+      "name": "LA REINA DEL CARTEL Hoodie — Black & 24K Gold",
+      "category": "hoodie",
+      "price": 79.99,
+      "product_url": "https://lareina.homes/products/la-eina-del-cartel",
+      "image_url": "https://imgproxy.fourthwall.dev/JSgxxgzo-DtVGU7xbguzOFSOZRGZLrdq-2J1Esl2jp4/w:1200/sm:1/enc/9KLYCOaMlU-OvW-o/Mo8LJvFxTTstW10c/mpXxtk_kFZPv_sjs/LuuroBB07WgdJ5-B/IgIIJbYZvU_BgXr6/kk0ZWzWiqXlGkjnd/UmWJpB7HbC7pUxFH/ZFy3QHeoAvhdLNbl/oRnkYA5B0roKphtk/FtapbKyLH9h_SONS/-PHWAYY4AQxGRMQi/k9TRBSyYDHeMRuOq/tHP1-26YVh_NdMHT/Yv-6vI3R_q1hLTNe/j_QX7sXJ6kg.png",
+      "points": [
+        "La Reina del Cartel She was never given the crown.",
+        "She built it in the shadows of San Luis Río Colorado."
+      ]
+    },
+    {
+      "id": "la-reina-de-la-casa-crop-hoodie",
+      "name": "LA REINA DE LA CASA — Crop Hoodie",
+      "category": "hoodie",
+      "price": 79.99,
+      "product_url": "https://lareina.homes/products/la-reina-de-la-casa-crop-hoodie",
+      "image_url": "https://imgproxy.fourthwall.dev/4b99VjGGXsgmkGao1UCP15qT1zfePPvE9HgXQbko0Y8/w:1200/sm:1/enc/_2eoVxmpFMOKuqXd/K7OL2jsBgF4JvOvD/eE9S4XEmRJKld2Ue/PLo0P1WaEFft1ZLL/gZ49-fT0iAFmUqN2/4ZAQf584e8g-RHNE/hKYcmoQrR2ygmMZn/jD0SfGp8B7qAgtZr/2Y61_gSVQkqEVNpm/g6B_D_jyMS1LhjOt/s3Xgeezu5OkxDbOb/us_WL-o52sEcWnFt/h6IpaTtap5LDh--N/M3dA6pGnaeGiA0TQ/1oaeyB2IV0I.png",
+      "points": [
+        "Wear the crown.",
+        "The La Reina de la Casa crest anchors this cropped fleece hoodie, an easy layer with high-rise denim."
+      ]
+    },
+    {
+      "id": "la-reina-de-la-casa-t-shirt",
+      "name": "LA REINA DE LA CASA T-SHIRT BUNDLE",
+      "category": "tee",
+      "price": 44.99,
+      "product_url": "https://lareina.homes/products/la-reina-de-la-casa-t-shirt",
+      "image_url": "https://imgproxy.fourthwall.dev/qYpM0UhfHaL5SojMjUd-b_JUF7DOJUZ3OB-isLYQiTo/w:1200/sm:1/enc/aeY3cdtULUBxGeOD/Lt6xZ9nk6m0Xj3jm/eDX7ZoF3eYf4QwHU/ESx9n-Q0JXqxMzcO/50qW0eRevHbmHisV/v6XZ8q_sM6e8Ect2/ZLkXAHlXzX4R0KHy/Y9GsMnbUAFHcs__A/uPuvhAWRgLJ6EmTb/zdAD2YaKLZKmHhSp/51K0zBvRsfpnlScn/f-USvJxE7dkLPwl4/cPeZa0OjPWo2DXxK/t6b4X3eG-_9gn5qF/mXp9Wb29RU0.png",
+      "points": [
+        "For the queen of the house.",
+        "Crown and rose artwork give the La Reina de la Casa tee its signature look."
+      ]
+    },
+    {
+      "id": "maxmoneysix-crown-crest-tee-3d-gold",
+      "name": "MAXMONEYSIX Crown Crest Tee – 3D Gold",
+      "category": "tee",
+      "price": 44.99,
+      "product_url": "https://lareina.homes/products/maxmoneysix-crown-crest-tee-3d-gold",
+      "image_url": "https://imgproxy.fourthwall.dev/3lXnUiTXpQtTHC7BHu-QqeGPWqLmu-KW-WaIa0LRLmY/w:1200/sm:1/enc/cDM8c02QYube0fLI/IadFbVo_YoCsEZy9/pxSZKzQSsLrBcz2a/pOkNlWJf34Iiw1Jp/_cMf3t1wAwgjBY5Y/h8ikEHsmU5R_vxCH/ybDRuIQOV7tzToMp/UADBMHxXwJZnqN6B/oioPobZxIJGNYBuN/UklGBa6ItlL6W2pR/MV_BLIfifh-o8Rdy/2kDwYNzbj9RAzJow/uI7Qv30v505UKK1F/CjGuWft-YGDUha1e/OZXNE-SmL00.png",
+      "points": [
+        "The crest says everything.",
+        "A sculpted-look crown and MS crest give this MAXMONEYSIX tee its graphic depth."
+      ]
+    },
+    {
+      "id": "familia-gold-sacred-seal-tee-2",
+      "name": "FAMILIA Gold Sacred Seal Tee",
+      "category": "tee",
+      "price": 49.99,
+      "product_url": "https://lareina.homes/products/familia-gold-sacred-seal-tee-2",
+      "image_url": "https://imgproxy.fourthwall.dev/cwmbXT-nIdVDbGGIdNvRBZPOeZqNqbOVvuGximFhlEY/w:1200/sm:1/enc/Afbvkzudf3ouccI7/fVU3mbyQilXHo0GD/ownP_fVSw_4R75ed/-0LVRj_tB-NL-g76/eSv3Un2iGE8v2p1t/q3TBs05_-12x3RQ_/SdYZ8HHNaOx3FSl2/af2QHSMfFK8R7FEk/4CsAk6CpLA0KfjgY/kPYbSnEydgkOi6jR/FQwCKuRHzIHwsz_d/lbhfc6NmUC_pr_8Q/bEY_Tv9kZMz8tbIS/FchXuzWy3mGNOuKV/BjOYn6vjdX0.png",
+      "points": [
+        "Familia first.",
+        "The FAMILIA sacred-geometry seal carries a reminder of where you came from and who you’re building for."
+      ]
+    },
+    {
+      "id": "i-am-barrio-iconic-tee-gold-sacred-seal-2",
+      "name": "I AM BARRIO ICONIC Tee – Gold Sacred Seal",
+      "category": "tee",
+      "price": 44.99,
+      "product_url": "https://lareina.homes/products/i-am-barrio-iconic-tee-gold-sacred-seal-2",
+      "image_url": "https://imgproxy.fourthwall.dev/QclUfU0eNu2hlW1UzQFV5BpuZwKtrB0KaV_0hlmfAsM/w:1200/sm:1/enc/9CsVC_2Qdm6I_Abf/aldxEmj2KEMBxYrS/2QJ_z4psPGvtf_aS/4FWCRX1VRY7vNwei/GBNHvTesoTq5eabs/aDhdVSLmUa3HGCG3/SPqTsKcX2qX25ucQ/VC1iyMDjMBeo_mLn/b_9dKywWjkLdlDAt/Vd1klrfq0MYO7n9R/KCT3_8ii5gnrzvpo/lvMlIet_NQ8vGE1s/c6CbPYN2md9GSsU8/gT28kVN5yX8yG688/q0NgnwOYbcU.png",
+      "points": [
+        "I am the barrio.",
+        "A bold wordmark and sacred-geometry seal make your roots the center of the design."
+      ]
+    },
+    {
+      "id": "the-hustle-never-ends-tee-gold-spiral",
+      "name": "The Hustle Never Ends Tee – Gold Spiral",
+      "category": "tee",
+      "price": 44.99,
+      "product_url": "https://lareina.homes/products/the-hustle-never-ends-tee-gold-spiral",
+      "image_url": "https://imgproxy.fourthwall.dev/pdHhmxIsa4aKPNI3fdYYHjGQqbEtJPXX-QOv1UDRi44/w:1200/sm:1/enc/USX2L_xrVDLJykXq/IUbA7J-IR4LUjlWA/8uyI6OOVP-3KNkAT/jik9qju864qAMmWX/W7TXyxveytk4wml7/mKoT2JnpsIYa5735/wCDkyAxTVzPKEjdJ/pcXFnBvPcVGN5aIZ/9KSgYR2kPyf9102n/LBTESUeRrplFbz4Z/NnRvftVOeky3h1dI/ixKfuSxeF7hwF7TO/uhUJ1D2iao-nRi36/uVXY247OzhB86rkM/MR4HyGGRgow.png",
+      "points": [
+        "The hustle never ends.",
+        "The gold-tone spiral pulls the eye inward while the arched lettering keeps the message clear."
+      ]
+    },
+    {
+      "id": "maxmoney-six-crown-tee-classic-edition",
+      "name": "MAXMONEY SIX Crown Tee – Classic Edition",
+      "category": "tee",
+      "price": 49.99,
+      "product_url": "https://lareina.homes/products/maxmoney-six-crown-tee-classic-edition",
+      "image_url": "https://imgproxy.fourthwall.dev/jUiwojUK4Bv1y5-Bb0kySv43INEzqjoCTEYH_KBogDQ/w:1200/sm:1/enc/ixV7zvsoK4ezA6aW/Lc1pkF910PWWjAJp/uE-yIisShy5OaB06/1Rkbacq_uWZucuzy/nPy8ewXrHamRsCUQ/CZKIKt7sY14xK4we/zMGkAz-dw-rrx1QD/ciC5SBWB7acj94JC/_wLpRVG80FNIVu_j/Iw1He5N4Tf_cpows/6jCRlhw8OYGv4zno/q8F5xgS-xfKFaH-I/zi8wGHXW0fz6KNmO/WvQ03zKeC-1SQUWo/NCbNsfpK4y8.png",
+      "points": [
+        "The crown.",
+        "The name."
+      ]
+    },
+    {
+      "id": "maxmoney6-crown-logo-tee",
+      "name": "MAXMONEY6 Crown Logo Tee",
+      "category": "tee",
+      "price": 39.99,
+      "product_url": "https://lareina.homes/products/maxmoney6-crown-logo-tee",
+      "image_url": "https://imgproxy.fourthwall.dev/qWxYUviyHZvMKsZdIFMFLSM15Qfqd0PDwADMX9otAfM/w:1200/sm:1/enc/b1dca0P6VjEsVAkA/GIPsgtgEryTDgCtN/mqO5MX89G8Lkgd_-/ESb_MRl8bicjQlp-/UCZEpRAaq7tOZVRZ/ZT4rBXHv7f-cf7l5/a_cTiJVWWu8ZlEPs/HSDlHHkGBmAd2Q4X/PFt3KULC4lwZxTpO/hHjaoBKjl4DmWiFT/3qeQ4zLyJSQQy0dI/3KWZCF3IuFfSfv25/kZ3nSv80SDJcn7-7/bnxCC8t3sjU-aXPA/CJ-LW3RStJM.png",
+      "points": [
+        "Crown up.",
+        "Eyes forward."
+      ]
+    },
+    {
+      "id": "stay-blessed-tee-gold-sacred-art",
+      "name": "Stay Blessed Tee – Gold Sacred Art",
+      "category": "tee",
+      "price": 44.99,
+      "product_url": "https://lareina.homes/products/stay-blessed-tee-gold-sacred-art",
+      "image_url": "https://imgproxy.fourthwall.dev/VfHRC0Hm8EHtia5DGRjYgTkKyR4BcVWcqNMpBk-w6vI/w:1200/sm:1/enc/jrvIek9D4J79Vn4o/suCmgnLi94iXZaDx/DHPLfl4VFAUS0aqK/sJZ-WyYdBbv2VWke/w25smvDuSIEfLdnO/SwOTyQeMX35HD3Vg/wILlameWpuwzb3Dr/gGfddMl3NMqNm2G2/t_hBrsRq5kXZHROp/yO316CnctL4vj8YN/SRLg2llHtXR733ST/kyE11NhARFReufn4/WluYKN7z5QxPgUDk/FZMcyyIY31CKz3uh/esFRB4zx628.png",
+      "points": [
+        "Stay blessed.",
+        "The snake, crown, and bloom bring together symbols of transformation, strength, and grace."
+      ]
+    },
+    {
+      "id": "maxmoney-six-crown-tee",
+      "name": "MAXMONEY SIX Crown Tee",
+      "category": "tee",
+      "price": 39.99,
+      "product_url": "https://lareina.homes/products/maxmoney-six-crown-tee",
+      "image_url": "https://imgproxy.fourthwall.dev/mTnACxsDVFLIhMLeGFYZw6BHDr1nD5BdCCVMWZTLNCQ/w:1200/sm:1/enc/iRF0noU7GJnUIAQx/T5Xj9fkBNUaZHqpp/O_FXWPzG-bSagb1C/TLhjERkuCm1voih5/mR0g6rK-abbWIGCs/00rOIphOr7bQyV1F/9hIA4j5GOpyHp81b/u0AgLW3ilHXDGoQw/SOcPAm4T-RvRpbJc/ThGsaRnBz69KxizP/a6e5qJ2zg5CAX6EO/7-jRg4K-C2X3H0FB/tEOH-foXTBvcNTDU/PZZ4Q6ssVh7LZw_F/DPZrlhvVnHY.png",
+      "points": [
+        "A crown earned.",
+        "Gold-tone lettering and the MAXMONEY SIX crown bring a bold signature to a regular-fit tee."
+      ]
+    }
+  ]
+}
