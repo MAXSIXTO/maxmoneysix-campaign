@@ -18,7 +18,7 @@ Endpoints:
   GET /trends/latest      latest trend scan JSON
   GET /schedule           24/7 scheduler state and last daily job
   GET /tiktok/login       start TikTok sandbox login
-  GET /tiktok/callback    TikTok redirect target; prints TIKTOK_REFRESH_TOKEN to logs
+  GET /tiktok/callback    TikTok redirect target; never logs credentials
   GET /tiktok/status      true/false: are TikTok keys set and is a token present
 
 The scheduler thread runs the daily job once per UTC day (see jobs.py).
@@ -37,6 +37,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -57,7 +58,9 @@ ID_RE = re.compile(r"^[a-z0-9-]+$")
 STATE_LOCK = threading.Lock()
 LAST_RUN: dict | None = None
 
-TIKTOK_STATE = secrets.token_urlsafe(16)
+TIKTOK_STATES: dict[str, float] = {}
+OAUTH_LOCK = threading.Lock()
+MANUAL_RUN_LOCK = threading.Lock()
 TIKTOK_TOKEN: dict | None = None
 TIKTOK_AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
 TIKTOK_TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/"
@@ -192,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "MaxMoneySixCampaign/1.0"
 
     def log_message(self, fmt: str, *args) -> None:
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        sys.stderr.write("%s - %s\n" % (self.address_string(), urlparse(self.path).path))
 
     def send_bytes(self, body: bytes, content_type: str, status: int = 200) -> None:
         self.send_response(status)
@@ -341,9 +344,17 @@ class Handler(BaseHTTPRequestHandler):
 
         self.send_json({"error": "not found"}, 404)
 
+    def admin_authorized(self) -> bool:
+        expected = os.environ.get("MM6_ADMIN_TOKEN", "")
+        supplied = self.headers.get("Authorization", "")
+        return bool(expected) and secrets.compare_digest(supplied.encode(), ("Bearer " + expected).encode())
+
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
+        if not self.admin_authorized():
+            self.send_json({"error": "unauthorized"}, 401)
+            return
         length = int(self.headers.get("Content-Length") or 0)
         if length:
             self.rfile.read(min(length, 65536))
@@ -356,6 +367,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"error": "not found"}, 404)
 
     def handle_tiktok_login(self) -> None:
+        if not self.admin_authorized():
+            self.send_json({"error": "unauthorized"}, 401)
+            return
         key = os.environ.get("TIKTOK_CLIENT_KEY", "")
         redirect = os.environ.get("TIKTOK_REDIRECT_URI", "")
         if not key or not redirect:
@@ -365,12 +379,22 @@ class Handler(BaseHTTPRequestHandler):
                 400,
             )
             return
+        state = secrets.token_urlsafe(32)
+        with OAUTH_LOCK:
+            now = time.monotonic()
+            for old in list(TIKTOK_STATES):
+                if TIKTOK_STATES[old] <= now:
+                    del TIKTOK_STATES[old]
+            if len(TIKTOK_STATES) >= 100:
+                self.send_json({"error": "too many pending logins"}, 429)
+                return
+            TIKTOK_STATES[state] = now + 600
         query = urllib.parse.urlencode({
             "client_key": key,
             "response_type": "code",
             "scope": TIKTOK_SCOPE,
             "redirect_uri": redirect,
-            "state": TIKTOK_STATE,
+            "state": state,
         })
         self.send_redirect(TIKTOK_AUTH_URL + "?" + query)
 
@@ -378,7 +402,9 @@ class Handler(BaseHTTPRequestHandler):
         global TIKTOK_TOKEN
         state = (query.get("state") or [""])[0]
         code = (query.get("code") or [""])[0]
-        if not state or not secrets.compare_digest(state, TIKTOK_STATE):
+        with OAUTH_LOCK:
+            expires = TIKTOK_STATES.pop(state, 0)
+        if not state or expires <= time.monotonic():
             self.send_html("<p>Bad state. Open /tiktok/login again.</p>", 403)
             return
         if not code:
@@ -405,7 +431,7 @@ class Handler(BaseHTTPRequestHandler):
             with urllib.request.urlopen(request, timeout=20) as response:
                 data = json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, ValueError) as exc:
-            self.send_html("<p>TikTok token request failed: " + html.escape(str(exc)) + "</p>", 400)
+            self.send_html("<p>TikTok token request failed.</p>", 400)
             return
         if not data.get("refresh_token"):
             error = data.get("error") or data.get("error_description") or "no refresh token"
@@ -416,10 +442,7 @@ class Handler(BaseHTTPRequestHandler):
             "open_id": data.get("open_id"),
             "expires_in": data.get("expires_in"),
         }
-        # One-time: copy this value into Render as TIKTOK_REFRESH_TOKEN, then
-        # remove this print line and deploy again.
-        print("TIKTOK_REFRESH_TOKEN=" + str(data.get("refresh_token")), flush=True)
-        self.send_html("<p>Connected. Check your Render logs.</p>")
+        self.send_html("<p>Connected for this process. Secure persistent token storage is not configured.</p>")
 
     def handle_daily(self, query: dict) -> None:
         day_text = (query.get("date") or [date.today().isoformat()])[0]
