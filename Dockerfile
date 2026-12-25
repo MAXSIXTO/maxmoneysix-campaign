@@ -12,7 +12,8 @@ COPY scripts/ ./scripts/
 # Fetch the MIT scraper files at a fixed commit (the repo does not store them).
 RUN python3 scripts/fetch_vendor.py vendor/tiktok_scraper
 
-COPY campaign.py server.py trends.py jobs.py products.json actors.json test_offline.py ./
+COPY campaign.py server.py trends.py jobs.py actors.json test_offline.py ./
+COPY products*.json ./
 RUN mkdir -p queue trends
 
 EXPOSE 10000
