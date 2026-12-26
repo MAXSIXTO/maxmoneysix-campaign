@@ -3,15 +3,19 @@
 
 from __future__ import annotations
 
+import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from datetime import date
 from pathlib import Path
 
 import campaign
 import jobs
+import tiktok
 import trends
 
 HERE = Path(__file__).resolve().parent
@@ -147,9 +151,12 @@ def test_daily_job_offline() -> None:
         trends.TRENDS_DIR = root / "trends"
         campaign.OUT_DIR = root / "queue"
         trends.scan = lambda limit=10, keyword="": json.loads(json.dumps(fake))
+        old_upload = tiktok.upload_day
+        tiktok.upload_day = lambda day, **kw: {"ok": True, "uploaded": False, "skipped": True, "date": day, "reason": "test"}
         try:
             result = jobs.run_daily(date(2026, 12, 25))
             assert result["ok"] is True, result
+            assert result["tiktok"]["skipped"] is True, "daily job should call the TikTok upload helper"
             assert result["trend"]["link"] == "https://www.tiktok.com/@a/video/1"
             day = json.loads((root / "queue" / "2026-12-25.json").read_text(encoding="utf-8"))
             check_day(day)
@@ -162,11 +169,170 @@ def test_daily_job_offline() -> None:
         finally:
             jobs.STATE_DIR, jobs.LAST_FILE, trends.TRENDS_DIR = old_state, old_last, old_trends
             trends.scan, campaign.OUT_DIR = old_scan, old_outdir
+            tiktok.upload_day = old_upload
+
+
+class FakeResponse:
+    def __init__(self, payload=None, status=200):
+        self.status = status
+        self.code = status
+        self._body = io.BytesIO(json.dumps(payload or {}).encode("utf-8"))
+
+    def read(self, size=-1):
+        return self._body.read(size)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def test_tiktok_upload_flow() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        day = "2026-12-26"
+        link = "https://lareina.homes/products/test-product"
+        caption = "Paid link. Maximo in the test hoodie. Shop here: " + link
+        (root / f"{day}.json").write_text(json.dumps({
+            "product": {"link": link},
+            "video": {"caption": caption},
+        }), encoding="utf-8")
+        video = root / f"{day}.mp4"
+        video.write_bytes(b"0123456789")
+
+        env_keys = ("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_REDIRECT_URI",
+                    "TIKTOK_REFRESH_TOKEN", "RENDER_API_KEY", "RENDER_SERVICE_ID")
+        old_env = {k: os.environ.get(k) for k in env_keys}
+        old_token_file, old_latest_file, old_open = tiktok.TOKEN_FILE, tiktok.LATEST_FILE, tiktok._urlopen
+        calls = []
+        upload_calls = []
+
+        def fake_open(request, timeout=60):
+            url = request.full_url
+            calls.append(url)
+            if url == tiktok.TOKEN_URL:
+                fields = dict(urllib.parse.parse_qsl(request.data.decode("utf-8")))
+                assert fields["grant_type"] == "refresh_token"
+                assert fields["refresh_token"] == "r1"
+                assert fields["client_key"] == "ck" and fields["client_secret"] == "cs"
+                return FakeResponse({"access_token": "a2", "expires_in": 7200, "refresh_token": "r2",
+                                     "refresh_expires_in": 15552000, "open_id": "o1"})
+            if url == tiktok.INBOX_INIT_URL:
+                assert request.get_header("Authorization") == "Bearer a2"
+                body = json.loads(request.data.decode("utf-8"))
+                assert body == {"source_info": {"source": "FILE_UPLOAD", "video_size": 10,
+                                               "chunk_size": 10, "total_chunk_count": 1}}, body
+                return FakeResponse({"data": {"publish_id": "p1", "upload_url": "https://upload.test/one"},
+                                     "error": {"code": "ok"}})
+            if url == "https://upload.test/one":
+                upload_calls.append(request)
+                return FakeResponse(status=201)
+            if url == tiktok.STATUS_URL:
+                body = json.loads(request.data.decode("utf-8"))
+                assert body == {"publish_id": "p1"}
+                return FakeResponse({"data": {"status": "SEND_TO_USER_INBOX"}, "error": {"code": "ok"}})
+            raise AssertionError("unexpected URL: " + url)
+
+        try:
+            tiktok.TOKEN_FILE = root / "state" / "tiktok_token.json"
+            tiktok.LATEST_FILE = root / "state" / "tiktok_latest.json"
+            tiktok._urlopen = fake_open
+            os.environ["TIKTOK_CLIENT_KEY"] = "ck"
+            os.environ["TIKTOK_CLIENT_SECRET"] = "cs"
+            os.environ["TIKTOK_REDIRECT_URI"] = "https://example.test/tiktok/callback"
+            os.environ["TIKTOK_REFRESH_TOKEN"] = "r1"
+            os.environ.pop("RENDER_API_KEY", None)
+            os.environ.pop("RENDER_SERVICE_ID", None)
+
+            result = tiktok.upload_day(day, video_dir=root, queue_dir=root)
+            assert result["ok"] is True and result["uploaded"] is True, result
+            assert result["store_link"] == link
+            assert result["caption"] == caption
+            assert "caption" in result["caption_note"].lower()
+            assert result["status"] == "SEND_TO_USER_INBOX"
+            assert len(upload_calls) == 1
+            headers = upload_calls[0].header_items()
+            header_map = {k.lower(): v for k, v in headers}
+            assert header_map["content-type"] == "video/mp4"
+            assert header_map["content-range"] == "bytes 0-9/10"
+            assert header_map["content-length"] == "10"
+            assert upload_calls[0].data == b"0123456789"
+            state = json.loads((root / "state" / "tiktok_token.json").read_text(encoding="utf-8"))
+            assert state["refresh_token"] == "r2", "rotated refresh token must be saved"
+            assert state["access_token"] == "a2"
+            saved = tiktok.latest()
+            assert saved["publish_id"] == "p1" and saved["uploaded"] is True
+            assert calls.count(tiktok.TOKEN_URL) == 1
+            assert tiktok.access_token() == "a2", "cached access token should be reused"
+            assert calls.count(tiktok.TOKEN_URL) == 1
+        finally:
+            tiktok.TOKEN_FILE, tiktok.LATEST_FILE, tiktok._urlopen = old_token_file, old_latest_file, old_open
+            for key, value in old_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
+def test_tiktok_chunking() -> None:
+    assert tiktok.choose_chunks(10) == (10, 1)
+    assert tiktok.choose_chunks(64_000_000) == (64_000_000, 1)
+    assert tiktok.choose_chunks(64_000_001) == (32_000_000, 2)
+    assert tiktok.choose_chunks(100_000_123) == (32_000_000, 3)
+    chunk_size, count = tiktok.choose_chunks(4 * 1024 * 1024 * 1024)
+    assert count == (4 * 1024 * 1024 * 1024) // chunk_size and count <= 1000
+    for bad in (0, -5, tiktok.MAX_VIDEO_SIZE + 1):
+        try:
+            tiktok.choose_chunks(bad)
+        except tiktok.TikTokError:
+            pass
+        else:
+            raise AssertionError(f"size {bad} should be rejected")
+
+
+def test_tiktok_skips_and_bad_caption() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        day = "2026-12-26"
+        old_env = {k: os.environ.get(k) for k in ("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET",
+                                                 "TIKTOK_REDIRECT_URI", "TIKTOK_REFRESH_TOKEN")}
+        old_token_file, old_latest_file = tiktok.TOKEN_FILE, tiktok.LATEST_FILE
+        try:
+            tiktok.TOKEN_FILE = root / "state" / "tiktok_token.json"
+            tiktok.LATEST_FILE = root / "state" / "tiktok_latest.json"
+            for key in old_env:
+                os.environ.pop(key, None)
+            skipped = tiktok.upload_day(day, video_dir=root, queue_dir=root)
+            assert skipped["ok"] is True and skipped["uploaded"] is False and skipped["skipped"] is True
+            os.environ["TIKTOK_CLIENT_KEY"] = "ck"
+            os.environ["TIKTOK_CLIENT_SECRET"] = "cs"
+            os.environ["TIKTOK_REDIRECT_URI"] = "https://example.test/tiktok/callback"
+            os.environ["TIKTOK_REFRESH_TOKEN"] = "r1"
+            skipped = tiktok.upload_day(day, video_dir=root, queue_dir=root)
+            assert skipped["skipped"] is True and "No daily video" in skipped["reason"]
+            (root / f"{day}.mp4").write_bytes(b"0123456789")
+            link = "https://lareina.homes/products/test-product"
+            (root / f"{day}.json").write_text(json.dumps({
+                "product": {"link": link},
+                "video": {"caption": "No link here and no disclosure."},
+            }), encoding="utf-8")
+            bad = tiktok.upload_day(day, video_dir=root, queue_dir=root)
+            assert bad["ok"] is False and bad["uploaded"] is False
+            assert "link" in bad["error"].lower()
+        finally:
+            tiktok.TOKEN_FILE, tiktok.LATEST_FILE = old_token_file, old_latest_file
+            for key, value in old_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
 def main() -> int:
     tests = [test_default_rotation, test_explicit_actor_and_product, test_fallback_and_bad_host, test_cli_and_outputs,
-             test_store_host_allowlist, test_scheduler_next_run, test_daily_job_offline]
+             test_store_host_allowlist, test_scheduler_next_run, test_daily_job_offline,
+             test_tiktok_upload_flow, test_tiktok_chunking, test_tiktok_skips_and_bad_caption]
     for test in tests:
         test()
         print(f"PASS {test.__name__}")
