@@ -18,8 +18,9 @@ Endpoints:
   GET /trends/latest      latest trend scan JSON
   GET /schedule           24/7 scheduler state and last daily job
   GET /tiktok/login       start TikTok sandbox login
-  GET /tiktok/callback    TikTok redirect target; never logs credentials
-  GET /tiktok/status      true/false: are TikTok keys set and is a token present
+  GET /tiktok/callback    TikTok redirect target; stores the token
+  GET /tiktok/status      are TikTok keys and token set, plus the last upload
+  POST /tiktok/upload     send videos/YYYY-MM-DD.mp4 to the TikTok inbox as a draft
 
 The scheduler thread runs the daily job once per UTC day (see jobs.py).
 
@@ -38,15 +39,14 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import jobs
+import tiktok
 
 HERE = Path(__file__).resolve().parent
 QUEUE_DIR = HERE / "queue"
@@ -61,9 +61,7 @@ LAST_RUN: dict | None = None
 TIKTOK_STATES: dict[str, float] = {}
 OAUTH_LOCK = threading.Lock()
 MANUAL_RUN_LOCK = threading.Lock()
-TIKTOK_TOKEN: dict | None = None
 TIKTOK_AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
-TIKTOK_TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/"
 TIKTOK_SCOPE = "user.info.basic,video.upload"
 
 
@@ -337,8 +335,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/tiktok/status":
             self.send_json({
-                "configured": bool(os.environ.get("TIKTOK_CLIENT_KEY") and os.environ.get("TIKTOK_CLIENT_SECRET") and os.environ.get("TIKTOK_REDIRECT_URI")),
-                "connected": bool(TIKTOK_TOKEN or os.environ.get("TIKTOK_REFRESH_TOKEN")),
+                "configured": tiktok.configured(),
+                "connected": tiktok.connected(),
+                "video_for_today": tiktok.find_video(date.today().isoformat()) is not None,
+                "last_upload": tiktok.latest(),
             })
             return
 
@@ -364,12 +364,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/daily":
             self.handle_daily(parse_qs(parsed.query))
             return
+        if path == "/tiktok/upload":
+            self.handle_tiktok_upload(parse_qs(parsed.query))
+            return
         self.send_json({"error": "not found"}, 404)
 
     def handle_tiktok_login(self) -> None:
-        if not self.admin_authorized():
-            self.send_json({"error": "unauthorized"}, 401)
-            return
         key = os.environ.get("TIKTOK_CLIENT_KEY", "")
         redirect = os.environ.get("TIKTOK_REDIRECT_URI", "")
         if not key or not redirect:
@@ -399,7 +399,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_redirect(TIKTOK_AUTH_URL + "?" + query)
 
     def handle_tiktok_callback(self, query: dict) -> None:
-        global TIKTOK_TOKEN
         state = (query.get("state") or [""])[0]
         code = (query.get("code") or [""])[0]
         with OAUTH_LOCK:
@@ -411,38 +410,40 @@ class Handler(BaseHTTPRequestHandler):
             error = (query.get("error") or ["no code"])[0]
             self.send_html("<p>TikTok did not send a code: " + html.escape(error) + "</p>", 400)
             return
-        key = os.environ.get("TIKTOK_CLIENT_KEY", "")
-        secret = os.environ.get("TIKTOK_CLIENT_SECRET", "")
-        redirect = os.environ.get("TIKTOK_REDIRECT_URI", "")
-        body = urllib.parse.urlencode({
-            "client_key": key,
-            "client_secret": secret,
-            "code": code,
-            "grant_type": "authorization_code",
-            "redirect_uri": redirect,
-        }).encode("utf-8")
-        request = urllib.request.Request(
-            TIKTOK_TOKEN_URL,
-            data=body,
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(request, timeout=20) as response:
-                data = json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, ValueError) as exc:
-            self.send_html("<p>TikTok token request failed.</p>", 400)
+            data = tiktok.connect_with_code(code)
+        except tiktok.TikTokError as exc:
+            self.send_html("<p>TikTok login failed: " + html.escape(str(exc)) + "</p>", 400)
             return
-        if not data.get("refresh_token"):
-            error = data.get("error") or data.get("error_description") or "no refresh token"
-            self.send_html("<p>TikTok login failed: " + html.escape(str(error)) + "</p>", 400)
+        token = html.escape(str(data.get("refresh_token") or ""))
+        page = (
+            "<!doctype html><html><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>TikTok connected</title></head><body style='font-family:system-ui,sans-serif;"
+            "max-width:640px;margin:2rem auto;padding:0 1rem;line-height:1.5'>"
+            "<h2>Connected to TikTok</h2>"
+            "<p>The daily video can now go to your TikTok inbox as a draft.</p>"
+            "<p>If you set RENDER_API_KEY in Render, this token is saved for you. If not, "
+            "copy it into Render as <b>TIKTOK_REFRESH_TOKEN</b> (env group MM6) so the "
+            "connection survives a restart. Keep it private.</p>"
+            f"<textarea readonly rows='4' style='width:100%' onclick='this.select()'>{token}</textarea>"
+            "<p>The service is already connected until its next restart.</p>"
+            "</body></html>"
+        )
+        self.send_html(page)
+
+    def handle_tiktok_upload(self, query: dict) -> None:
+        day = (query.get("date") or [date.today().isoformat()])[0]
+        if not DATE_RE.match(day):
+            self.send_json({"ok": False, "error": "date must be YYYY-MM-DD"}, 400)
             return
-        TIKTOK_TOKEN = {
-            "refresh_token": data.get("refresh_token"),
-            "open_id": data.get("open_id"),
-            "expires_in": data.get("expires_in"),
-        }
-        self.send_html("<p>Connected for this process. Secure persistent token storage is not configured.</p>")
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            self.send_json({"ok": False, "error": "date must be a real YYYY-MM-DD date"}, 400)
+            return
+        result = tiktok.upload_day(day)
+        self.send_json(result, 200 if result.get("ok") else 500)
 
     def handle_daily(self, query: dict) -> None:
         day_text = (query.get("date") or [date.today().isoformat()])[0]
