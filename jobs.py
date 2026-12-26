@@ -5,6 +5,8 @@ Standard library only. One daily job does two things:
   1. Scan for the top viral videos (trends.scan) and write trends/YYYY-MM-DD.json.
   2. Build the day's queue (campaign.build_day) and attach the top trend format.
      Writes queue/YYYY-MM-DD.json and queue/YYYY-MM-DD.md.
+  3. Send videos/YYYY-MM-DD.mp4 to the TikTok inbox as a draft (tiktok.upload_day).
+     A missing video or TikTok setup never fails the queue build.
 
 The scheduler thread runs the job once a day at RUN_HOUR_UTC:RUN_MINUTE_UTC
 (default 06:00 UTC). If today has no queue yet when the server starts, the job
@@ -15,6 +17,7 @@ Env vars:
   RUN_HOUR_UTC         0-23, default 6
   RUN_MINUTE_UTC       0-59, default 0
   SCHEDULER_ON_START   1 (default) or 0
+  TIKTOK_UPLOAD_ON_DAILY  1 (default) or 0 = do not auto-upload
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import campaign
+import tiktok
 import trends
 
 HERE = Path(__file__).resolve().parent
@@ -130,6 +134,17 @@ def run_daily(day: date | None = None, product: str | None = None, actor: str | 
         if trend:
             payload["trend"] = trend
         campaign.write_day(payload, campaign.OUT_DIR)
+        tiktok_result: dict | None = None
+        if os.environ.get("TIKTOK_UPLOAD_ON_DAILY", "1") != "0":
+            try:
+                tiktok_result = tiktok.upload_day(day.isoformat())
+            except Exception as exc:
+                tiktok_result = {
+                    "ok": False,
+                    "uploaded": False,
+                    "date": day.isoformat(),
+                    "error": str(exc) or type(exc).__name__,
+                }
         result = {
             "ok": True,
             "date": day.isoformat(),
@@ -142,6 +157,8 @@ def run_daily(day: date | None = None, product: str | None = None, actor: str | 
             "trend": trend,
             "sources": (scan_payload or {}).get("sources", {}),
         }
+        if tiktok_result is not None:
+            result["tiktok"] = tiktok_result
     except Exception as exc:
         result = {
             "ok": False,

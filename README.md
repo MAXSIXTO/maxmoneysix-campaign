@@ -13,12 +13,14 @@ It has no Amazon links and no Gear Verdict links.
 |---|---|
 | `campaign.py` | Builds one day's X post, Pinterest pin, short-video script, motion shot list and video prompt |
 | `trends.py` | Finds top viral TikTok/YouTube videos and scores them. Writes `trends/YYYY-MM-DD.json` |
-| `jobs.py` | Daily job (trend scan + queue) and the 24/7 scheduler thread |
+| `jobs.py` | Daily job (trend scan + queue + TikTok upload) and the 24/7 scheduler thread |
+| `tiktok.py` | Sends the day's video to the TikTok inbox as a draft and returns the caption |
 | `vendor/` | Vendored omkarcloud/tiktok-scraper (MIT) used by `trends.py` |
 | `products.json` | 43 live MAXMONEYSIX apparel products pulled from `lareina.homes` (links and photos) |
 | `actors.json` | Maximo and La Patrona looks and approved photos |
 | `server.py` | Small HTTP server for Render |
 | `queue/` | Generated daily queue files |
+| `videos/` | The day's finished video, named `YYYY-MM-DD.mp4` |
 | `test_offline.py` | Offline checks. No secrets, no network |
 | `Dockerfile` and `render.yaml` | Render setup |
 
@@ -52,6 +54,9 @@ Endpoints:
 - `GET /products` and `GET /actors` - current source data
 - `GET /status` - last `/run` result
 - `POST /run` - build today's queue (`?date=`, `?product=`, `?actor=` optional)
+- `GET /tiktok/login` - connect the TikTok account
+- `GET /tiktok/status` - TikTok setup and last upload
+- `POST /tiktok/upload` - send `videos/YYYY-MM-DD.mp4` to the TikTok inbox (`?date=` optional)
 
 A failed run returns HTTP 500 with a clear error. The page shows a red error
 banner and keeps serving the last good queue.
@@ -71,6 +76,7 @@ Env vars:
 | `SCHEDULER_ON_START` | `1` (default) or `0` |
 | `BROWSERLESS_TOKEN` | Browserless API token (free plan) |
 | `YOUTUBE_API_KEY` | YouTube Data API key (free) |
+| `TIKTOK_UPLOAD_ON_DAILY` | `1` (default) or `0` = do not auto-upload |
 
 Extra endpoints:
 
@@ -83,6 +89,24 @@ Extra endpoints:
 Note: a Render free web service sleeps after about 15 minutes with no traffic,
 so the scheduler stops while it sleeps. It catches up on the next request or
 restart. For true 24/7, upgrade the plan or send a request every 10 minutes.
+
+## TikTok inbox upload
+
+Put the day's finished video at `videos/YYYY-MM-DD.mp4` (or `.mov` or `.webm`).
+The daily job sends it to the TikTok inbox as a draft after it builds the queue.
+`POST /tiktok/upload` does the same by hand. Set `TIKTOK_UPLOAD_ON_DAILY=0`
+to turn off the automatic upload.
+
+The upload uses the sandbox scope `video.upload`. TikTok inbox drafts do not
+take a caption from the API. The caption from the day's queue (it has
+"Paid link." and the `lareina.homes` link) is returned in the upload result
+and saved in `state/tiktok_latest.json`. Paste it in TikTok before posting.
+
+TikTok env vars: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`,
+`TIKTOK_REDIRECT_URI`, `TIKTOK_REFRESH_TOKEN`. Add `RENDER_API_KEY` and
+`RENDER_SERVICE_ID` so a rotated refresh token is saved to the Render service
+and survives a restart. Without them, the token is kept in `state/` only and a
+restart needs a new login at `/tiktok/login`.
 
 ## Pending inputs
 
