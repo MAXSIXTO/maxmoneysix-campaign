@@ -294,6 +294,21 @@ def produce(state: dict) -> dict:
 
 # ---------------------------------------------------------------- publish
 
+def render(state: dict) -> dict:
+    """Build the day's Short from the queue. Failures land in render_result,
+    never crash the graph - publish then hits its own no-video skip."""
+    if not wants(state, "render"):
+        return {}
+    day = state.get("day") or date.today().isoformat()
+    try:
+        from .render_video import render_day
+        return {"render_result": render_day(day)}
+    except Exception as exc:
+        return {"render_result": {
+            "ok": False, "date": day, "error": f"{type(exc).__name__}: {exc}",
+        }}
+
+
 def publish(state: dict) -> dict:
     if not wants(state, "publish"):
         return {}

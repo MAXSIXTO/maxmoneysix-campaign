@@ -43,10 +43,11 @@ uploads and measures. Local only — needs
 
 ```sh
 python3 -m pipeline.run                    # full pass, no upload
-python3 -m pipeline.run --stage scout      # one stage (scout|verify|analyze|produce|publish|measure)
+python3 -m pipeline.run --stage scout      # one stage (scout|verify|analyze|produce|render|publish|measure)
 python3 -m pipeline.run --date 2026-12-27  # pin the queue date
 python3 -m pipeline.run --publish          # full pass + YouTube upload
 python3 -m pipeline.run --stage measure    # just our channel's performance
+python3 -m pipeline.render_video           # just build the day's Short
 python3 test_pipeline.py                   # offline checks
 ```
 
@@ -54,10 +55,12 @@ Nodes: `scout` (YouTube API lane + Playwright search lane), `verify` (dedupe,
 positive-growth-first ranking), `analyze` (graphify pattern query, writes
 `pattern-library/pending/<date>.json`), `produce` (queue files + REINA pattern
 section + five hook variants covering all six psychology frameworks, appended
-to `trends/hooks.jsonl`), `publish` (skipped unless `--publish`; uploads are
-private when `MM6_UPLOAD_PRIVACY=private`), `measure` (YouTube Analytics for
-every video on our channel into `trends/our_performance.json`, stamps the hook
-ledger with views + avg view %).
+to `trends/hooks.jsonl`), `render` (ffmpeg Short: Ken Burns over product
+photos, primary hook burned in first, store end card last, Windows
+System.Speech voiceover; output `videos/<date>.mp4`), `publish` (skipped
+unless `--publish`; uploads are private when `MM6_UPLOAD_PRIVACY=private`),
+`measure` (YouTube Analytics for every video on our channel into
+`trends/our_performance.json`, stamps the hook ledger with views + avg view %).
 
 Secrets come from the environment and are never logged. When
 `RENDER_API_KEY` is set, the measure/publish stages pull the missing YouTube

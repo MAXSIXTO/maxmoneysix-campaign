@@ -35,8 +35,8 @@ def main() -> int:
         "publish_requested": bool(args.publish),
         "candidates": [], "verified": [], "scout_log": [],
         "patterns": "", "analyze_error": None, "pending_path": None,
-        "queue": None, "hooks": None, "publish_result": None,
-        "measure": None, "measure_error": None,
+        "queue": None, "hooks": None, "render_result": None,
+        "publish_result": None, "measure": None, "measure_error": None,
     }
 
     app = build_graph(checkpointer=make_checkpointer())
@@ -64,6 +64,7 @@ def main() -> int:
             "primary": (hooks.get("primary") or {}).get("text"),
             "variants": len(hooks.get("variants") or []),
         } if hooks else None,
+        "render": final.get("render_result"),
         "publish": final.get("publish_result"),
         "measure": final.get("measure"),
         "measure_error": final.get("measure_error"),

@@ -78,7 +78,8 @@ def test_wants_and_state():
     assert wants({"stages": ["scout"]}, "scout") is True
     assert wants({"stages": ["scout"]}, "publish") is False
     assert "stages" in PipelineState.__annotations__
-    assert set(ALL_STAGES) == {"scout", "verify", "analyze", "produce", "publish", "measure"}
+    assert set(ALL_STAGES) == {"scout", "verify", "analyze", "produce", "render",
+                               "publish", "measure"}
     print("PASS test_wants_and_state")
 
 
@@ -122,6 +123,50 @@ def test_hook_ledger_roundtrip():
         day28 = [r for r in rows if r["day"] == "2026-12-28"]
         assert all(r["measured"] is None for r in day28)
     print("PASS test_hook_ledger_roundtrip")
+
+
+def test_build_scenes():
+    from pipeline.render_video import build_scenes
+    payload = {
+        "product": {"name": "Mexican Pride Crown Tee",
+                    "image_url": "https://example.com/tee.jpg",
+                    "link": "https://lareina.homes/products/x"},
+        "video": {
+            "seconds": 32,
+            "spoken_lines": ["Line one", "Line two", "CTA"],
+            "shots": [
+                {"on_screen": "Maximo x MAXMONEYSIX", "image_url": ""},
+                {"on_screen": "Mexican Pride Crown Tee", "image_url": "https://example.com/p.jpg"},
+            ],
+        },
+    }
+    scenes = build_scenes(payload, hook_text="Wait for the last shot.")
+    assert scenes[0]["kind"] == "hook"
+    assert scenes[0]["caption"] == "Wait for the last shot."
+    assert scenes[-1]["kind"] == "end"
+    assert "PAID LINK" in scenes[-1]["caption"]
+    assert "lareina.homes" in scenes[-1]["caption"]
+    assert len(scenes) == 4, "hook + 2 shots + end"
+    total = sum(s["duration"] for s in scenes)
+    assert abs(total - 32) < 0.1, f"timeline sums to script length, got {total}"
+    assert scenes[1]["image"] == payload["product"]["image_url"], \
+        "empty actor photo falls back to product photo"
+    assert all(s["caption"] and s["duration"] > 0 for s in scenes)
+    short = build_scenes({**payload, "video": {**payload["video"], "seconds": 10}},
+                         hook_text="Hook.")
+    assert abs(sum(s["duration"] for s in short) - 10) < 0.1, "short timeline still sums"
+    bare = build_scenes({"product": {"name": "Tee"}, "video": {}}, hook_text="")
+    assert bare[0]["caption"] == "Tee", "no hook and no lines falls back to product name"
+    print("PASS test_build_scenes")
+
+
+def test_render_stage_gate():
+    from pipeline.nodes import render
+    assert render({"stages": ["scout"]}) == {}, "stage not requested stays untouched"
+    result = render({"day": "2020-01-01"})
+    assert result["render_result"]["ok"] is False, "missing queue file fails soft, no crash"
+    assert "no queue file" in result["render_result"]["error"]
+    print("PASS test_render_stage_gate")
 
 
 def test_measure_gate():
@@ -175,6 +220,8 @@ if __name__ == "__main__":
     test_wants_and_state()
     test_build_hooks()
     test_hook_ledger_roundtrip()
+    test_build_scenes()
+    test_render_stage_gate()
     test_graph_compiles()
     test_publish_gate()
     test_measure_gate()
