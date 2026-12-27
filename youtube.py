@@ -15,12 +15,12 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import tiktok  # shared video lookup and caption/store-link checks
+import media  # shared video lookup and caption/store-link checks
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
-SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+SCOPE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl"
 LEDGER_URL = "https://mm6-ledger.maxmmoney78.workers.dev/"
 DEFAULT_REDIRECT = "https://maxmoneysix-campaign.onrender.com/youtube/callback"
 
@@ -134,7 +134,7 @@ def start_session(access: str, path: Path, title: str, description: str) -> str:
         headers={
             "Authorization": "Bearer " + access,
             "Content-Type": "application/json; charset=UTF-8",
-            "X-Upload-Content-Type": tiktok.MIME_TYPES[path.suffix],
+            "X-Upload-Content-Type": media.MIME_TYPES[path.suffix],
             "X-Upload-Content-Length": str(path.stat().st_size),
         },
     )
@@ -150,7 +150,7 @@ def send_file(location: str, access: str, path: Path) -> dict:
             location, data=handle, method="PUT",
             headers={
                 "Authorization": "Bearer " + access,
-                "Content-Type": tiktok.MIME_TYPES[path.suffix],
+                "Content-Type": media.MIME_TYPES[path.suffix],
                 "Content-Length": str(path.stat().st_size),
             },
         )
@@ -162,18 +162,18 @@ def send_file(location: str, access: str, path: Path) -> dict:
 
 def upload_day(day: str, video_dir: Path | None = None, queue_dir: Path | None = None) -> dict:
     base = {"ok": True, "uploaded": False, "date": day}
-    if not tiktok.DAY_RE.match(day or ""):
+    if not media.DAY_RE.match(day or ""):
         return {**base, "ok": False, "error": "date must be YYYY-MM-DD"}
     missing = [name for name, present in status().items() if not present]
     if missing:
         return {**base, "skipped": True, "reason": "Missing in Render: " + ", ".join(missing)}
-    path = tiktok.find_video(day, video_dir)
+    path = media.find_video(day, video_dir)
     if path is None:
         return {**base, "skipped": True, "reason": f"No video file. Add videos/{day}.mp4."}
     claimed = sending = False
     try:
-        caption, link = tiktok.caption_for(day, queue_dir)
-        folder = Path(queue_dir) if queue_dir else tiktok.QUEUE_DIR
+        caption, link = media.caption_for(day, queue_dir)
+        folder = Path(queue_dir) if queue_dir else media.QUEUE_DIR
         payload = json.loads((folder / f"{day}.json").read_text(encoding="utf-8"))
         name = str((payload.get("product") or {}).get("name") or "MAXMONEYSIX")
         title = name.replace("<", "").replace(">", "")[:100]
@@ -184,10 +184,11 @@ def upload_day(day: str, video_dir: Path | None = None, queue_dir: Path | None =
         access = _token({"grant_type": "refresh_token", "refresh_token": env("refresh_token")}).get("access_token")
         if not access:
             raise YouTubeError("Google sent no access token")
+        verify_channel(access)
         location = start_session(access, path, title, description)
         sending = True
         data = send_file(location, access, path)
-    except (YouTubeError, tiktok.TikTokError, OSError, ValueError) as exc:
+    except (YouTubeError, media.MediaError, OSError, ValueError) as exc:
         error = str(exc)
         if claimed and not sending:
             try:
@@ -206,3 +207,77 @@ def upload_day(day: str, video_dir: Path | None = None, queue_dir: Path | None =
     except YouTubeError:
         result["warning"] = "Uploaded, but the ledger did not save the video id."
     return result
+
+
+def api(access, resource, params, body=None):
+    url = "https://www.googleapis.com/youtube/v3/" + resource + "?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(url, headers={
+        "Authorization": "Bearer " + access, "Content-Type": "application/json"},
+        method="PUT" if body else "GET", data=json.dumps(body).encode() if body else None)
+    return _send(request, resource)[0]
+
+
+def verify_channel(access):
+    def ids(**filters):
+        result = api(access, "channels", dict(part="id", **filters))
+        return [item["id"] for item in result.get("items", [])]
+    owned = ids(mine="true")
+    if len(owned) != 1 or owned != ids(forHandle="@maxmoneysix"):
+        raise YouTubeError("Channel mismatch")
+    return owned[0]
+
+
+def update(video_id, title=None, description=None, product_url=None, apply=False):
+    import re
+    if not re.fullmatch(r"[\w-]{11}", video_id, re.ASCII):
+        raise ValueError("Invalid video ID")
+    access = _token({"grant_type":"refresh_token", "refresh_token":env("refresh_token")})["access_token"]
+    channel = verify_channel(access)
+    def read():
+        items = api(access, "videos", dict(part="snippet", id=video_id)).get("items", [])
+        if len(items) != 1 or items[0]["snippet"]["channelId"] != channel:
+            raise YouTubeError("Video does not belong to channel")
+        return items[0]["snippet"]
+    before = read()
+    snippet = {k:before[k] for k in ("title","description","categoryId","tags","defaultLanguage","defaultAudioLanguage") if k in before}
+    if title is not None:
+        snippet["title"] = title
+    desc = before.get("description","") if description is None else description
+    if product_url:
+        if product_url not in Path(__file__).with_name("looks.txt").read_text().splitlines():
+            raise ValueError("Use a reviewed product URL from looks.txt")
+        pattern = r"https://lareina\.homes/products/\S+"
+        if len(re.findall(pattern, desc)) > 1:
+            raise ValueError("Multiple product links. Supply a complete description")
+        desc = re.sub(pattern, product_url, desc) if re.search(pattern, desc) else desc + "\n" + product_url
+    if "https://lareina.homes/" not in desc.split():
+        desc += "\nhttps://lareina.homes/"
+    snippet["description"] = desc
+    if not 1 <= len(snippet["title"].strip()) <= 100 or len(desc.encode()) > 5000 or re.search("[<>]", desc+snippet["title"]):
+        raise ValueError("Invalid metadata")
+    if apply:
+        import tempfile
+        folder = Path.home()/".mm6-backups"
+        folder.mkdir(mode=0o700,exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w",dir=folder,prefix=video_id,suffix=".json",delete=False) as backup:
+            json.dump(before,backup)
+        if read() != before:
+            raise YouTubeError("Concurrent edit detected")
+        api(access,"videos",dict(part="snippet"),dict(id=video_id,snippet=snippet))
+        after = read()
+        if any(after.get(k)!=v for k,v in snippet.items()):
+            raise YouTubeError("Metadata verification failed")
+    return dict(applied=apply, id=video_id, snippet=snippet)
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command",choices=["update"])
+    parser.add_argument("--video-id",required=True)
+    for option in ("title","description","product-url"):
+        parser.add_argument("--"+option)
+    parser.add_argument("--apply", action="store_true")
+    args = vars(parser.parse_args())
+    args.pop("command")
+    print(json.dumps(update(**args),indent=2))

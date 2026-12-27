@@ -1,0 +1,8 @@
+.env*
+__pycache__/
+*.mp4
+state/
+queue/
+trends/
+*client_secret*.json
+*token*.json
