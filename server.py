@@ -43,6 +43,8 @@ from urllib.parse import parse_qs, urlparse
 
 import jobs
 import youtube
+import reina_scout
+SCOUT_ONLY = os.getenv("MM6_MODE","scout") != "campaign"
 
 HERE = Path(__file__).resolve().parent
 QUEUE_DIR = HERE / "queue"
@@ -308,6 +310,10 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/trends/latest":
+            if SCOUT_ONLY:
+                payload = reina_scout.latest()
+                self.send_json(payload or {"error":"No scout snapshot"}, 200 if payload else 404)
+                return
             raw = latest_trends()
             if raw is None:
                 self.send_json({"error": "no trend scan files yet"}, 404)
@@ -316,6 +322,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/schedule":
+            if SCOUT_ONLY:
+                self.send_json({"scheduler":dict(reina_scout.STATE)})
+                return
             self.send_json({"scheduler": jobs.scheduler_state(), "last_daily": jobs.load_last()})
             return
 
@@ -340,6 +349,9 @@ class Handler(BaseHTTPRequestHandler):
         return bool(expected) and secrets.compare_digest(supplied.encode(), ("Bearer " + expected).encode())
 
     def do_POST(self) -> None:
+        if SCOUT_ONLY:
+            self.send_json({"error":"Research only"},403)
+            return
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         if not self.admin_authorized():
@@ -435,7 +447,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     port = int(os.environ.get("PORT", "10000"))
-    jobs.start_scheduler()
+    if SCOUT_ONLY:
+        if os.getenv("ENABLE_SCHEDULER","1") != "0":
+            threading.Thread(target=reina_scout.watch,daemon=True).start()
+    else:
+        jobs.start_scheduler()
     server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     print(f"MAXMONEYSIX Campaign server on 0.0.0.0:{port}", flush=True)
     server.serve_forever()

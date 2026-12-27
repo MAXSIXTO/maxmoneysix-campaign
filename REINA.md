@@ -16,3 +16,6 @@ Verify a paid order fixture for each of the last three URLs in looks.txt grants 
 
 ## Scout
 Run python reina_scout.py with the existing YouTube API key. Repeat after at least one hour. Positive measured growth outranks lifetime scores. Unmatched videos have no measured velocity. These are short video candidates, not verified Shorts. Use the hooks and timing as research only. Use original or licensed source media. Keep this manual until quota and output are reviewed.
+
+## Current phase • research only
+The ad above is deferred. Default MM6_MODE=scout disables POSTs and replaces campaign scheduling with one six-hour research thread. Never opt into campaign mode while acquiring a source. Check /schedule and /trends/latest. Use one process and set MM6_SCOUT_DIR to a private persistent directory. Do not run overlapping CLI scans. Local free Render files cannot guarantee persistence. Verify retention and quota before deployment.

@@ -16,20 +16,52 @@ def compare(rows, old, hours):
         r["recent_views_per_hour"] is not None and r["recent_views_per_hour"] > 0,
         r["recent_views_per_hour"] or 0, r["score"]), reverse=True)
 
+
+import os
+import threading
+import time
+
+ROOT = Path(os.getenv("MM6_SCOUT_DIR") or Path(__file__).parent / "trends" / "reina")
+STATE = {"enabled": False, "mode": "research_only"}
+LOCK = threading.Lock()
+
+
+def latest(root=ROOT):
+    path = max(root.glob("*.json"), default=None)
+    return json.loads(path.read_text(encoding="utf8")) if path else {}
+
+
+def run(root=ROOT, interval=3600):
+    with LOCK:
+        root.mkdir(parents=True, exist_ok=True)
+        old = latest(root)
+        now = time.time()
+        elapsed = now - old.get("time", now)
+        if old and elapsed < interval:
+            return "cached"
+        result = trends.scan(25, "sudadera|hoodie|agenda digital")
+        if not result["candidates"]:
+            return "missing API key" if not trends.youtube_key() else "empty or failed search"
+        result["time"] = now
+        result["candidates"] = compare(result["candidates"],old.get("candidates",[]),elapsed/3600)
+        path = root / datetime.fromtimestamp(now,timezone.utc).strftime("%Y%m%dT%H%M%SZ.json")
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(result,indent=2),encoding="utf8")
+        temp.replace(path)
+        return "saved"
+
+
+def watch():
+    STATE["enabled"] = True
+    while True:
+        try:
+            status = run(interval=21600)
+            wait = max(60, latest()["time"] + 21600 - time.time()) if status in ("saved","cached") else 21600
+        except Exception as exc:
+            status, wait = type(exc).__name__, 21600
+        STATE.update(status=status,next_run_utc=datetime.fromtimestamp(time.time()+wait,timezone.utc).isoformat())
+        time.sleep(wait)
+
+
 if __name__ == "__main__":
-    root = Path(__file__).parent / "trends" / "reina"
-    root.mkdir(parents=True, exist_ok=True)
-    last = max(root.glob("*.json"), default=None)
-    old = json.loads(last.read_text(encoding="utf8")) if last else {}
-    now = datetime.now(timezone.utc)
-    hours = (now.timestamp()-old.get("time",now.timestamp()))/3600
-    if old and hours < 1:
-        raise SystemExit("Use the last snapshot or wait one hour to measure growth.")
-    result = trends.scan(25, "sudadera|hoodie|agenda digital")
-    if not result["candidates"]:
-        raise SystemExit(result["sources"]["youtube"] + " / No matching videos")
-    result["time"] = now.timestamp()
-    result["candidates"] = compare(result["candidates"],old.get("candidates",[]),hours)
-    path = root / now.strftime("%Y%m%dT%H%M%SZ.json")
-    path.write_text(json.dumps(result,indent=2),encoding="utf8")
-    print(path)
+    print(run())
