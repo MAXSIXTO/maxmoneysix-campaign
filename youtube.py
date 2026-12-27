@@ -21,16 +21,14 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
 SCOPE = "https://www.googleapis.com/auth/youtube.upload"
-D1_URL = "https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"
+LEDGER_URL = "https://mm6-ledger.maxmmoney78.workers.dev/"
 DEFAULT_REDIRECT = "https://maxmoneysix-campaign.onrender.com/youtube/callback"
 
 NAMES = {
     "client_id": ("YOUTUBE_CLIENT_ID", "CLIENT_ID"),
     "client_secret": ("YOUTUBE_CLIENT_SECRET", "CLIENT_SECRET"),
     "refresh_token": ("YOUTUBE_REFRESH_TOKEN", "YOUTUBE_AUTH"),
-    "cf_account": ("CLOUDFLARE_ACCOUNT_ID",),
-    "cf_database": ("D1_DATABASE_ID",),
-    "cf_token": ("CLOUDFLARE_API_TOKEN",),
+    "ledger_secret": ("LEDGER_SECRET",),
 }
 
 
@@ -99,10 +97,10 @@ def refresh_token_from_code(code: str) -> str:
 
 
 def _d1(sql: str, params: list) -> dict:
-    url = D1_URL.format(account=env("cf_account"), database=env("cf_database"))
     request = urllib.request.Request(
-        url, data=json.dumps({"sql": sql, "params": params}).encode(), method="POST",
-        headers={"Authorization": "Bearer " + env("cf_token"), "Content-Type": "application/json"},
+        LEDGER_URL, data=json.dumps({"sql": sql, "params": params}).encode(), method="POST",
+        headers={"Authorization": "Bearer " + env("ledger_secret"), "Content-Type": "application/json",
+                 "User-Agent": "mm6-campaign"},
     )
     data = _send(request, "D1 ledger", 20)[0]
     if not data.get("success") or not data.get("result"):
