@@ -236,7 +236,7 @@ def verify_channel(access):
 def _analytics(access: str, channel: str) -> int:
     end = date.today()
     start = end - timedelta(days=7)
-    url = "https://www.googleapis.com/youtubeAnalytics/v2/reports?" + urllib.parse.urlencode({
+    url = "https://youtubeanalytics.googleapis.com/v2/reports?" + urllib.parse.urlencode({
         "ids": "channel==" + channel, "metrics": "views",
         "startDate": start.isoformat(), "endDate": end.isoformat(),
     })
