@@ -6,3 +6,4 @@ queue/
 trends/
 *client_secret*.json
 *token*.json
+sources.json

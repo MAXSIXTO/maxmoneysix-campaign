@@ -1,7 +1,7 @@
 # MAXMONEYSIX daily campaign
 
 Campaign generator, trend scanner and 24/7 web service for MAXMONEYSIX LEGACY STREETWEAR.
-Python 3.12 standard library only. No database. Network is used only by the trend scan
+Python 3.12 standard library. Publishing uses YouTube OAuth and a Cloudflare Worker backed by D1. The local preview requires FFmpeg and curl.
 
 This is separate from the Gear Verdict affiliate campaign. It uses store links only.
 It has no Amazon links and no Gear Verdict links.
@@ -11,7 +11,7 @@ It has no Amazon links and no Gear Verdict links.
 | Path | What it is |
 |---|---|
 | `campaign.py` | Builds one day's X post, Pinterest pin, short-video script, motion shot list and video prompt |
-| `products.json` | 43 live MAXMONEYSIX apparel products pulled from `lareina.homes` (links and photos) |
+| `products.json` | Previously catalogued MAXMONEYSIX apparel products pulled from `lareina.homes` (links and photos) |
 | `actors.json` | Maximo and La Patrona looks and approved photos |
 | `server.py` | Small HTTP server for Render |
 | `queue/` | Generated daily queue files |

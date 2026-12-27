@@ -6,6 +6,5 @@ __pycache__
 tests
 *.md
 !README.md
-vendor
 capcut_refs
 state

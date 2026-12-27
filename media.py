@@ -36,4 +36,3 @@ def caption_for(day: str, queue_dir: Path | None = None) -> tuple[str, str]:
         raise MediaError("The queue caption must disclose 'Paid link'.")
     return caption, link
 
-
