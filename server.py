@@ -18,6 +18,11 @@ Endpoints:
   GET /trends/latest      latest trend scan JSON
   GET /schedule           24/7 scheduler state and last daily job
 
+  GET /youtube/login       start OAuth consent (redirects to Google)
+  GET /youtube/callback    OAuth landing page; shows the refresh token once
+  GET /youtube/status      which YouTube secrets are present (booleans only)
+  GET /youtube/verify      prove refresh renewal, channel identity, analytics
+
 The scheduler thread runs the daily job once per UTC day (see jobs.py).
 
 A failed run never deletes the last good queue. The page shows the error and
@@ -338,6 +343,13 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/youtube/status":
             self.send_json({"settings": youtube.status(), "redirect_uri": youtube.redirect_uri()})
+            return
+
+        if path == "/youtube/verify":
+            try:
+                self.send_json(youtube.verify_access())
+            except youtube.YouTubeError as exc:
+                self.send_json({"ok": False, "error": str(exc)}, 503)
             return
 
 

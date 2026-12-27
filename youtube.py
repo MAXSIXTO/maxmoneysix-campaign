@@ -13,6 +13,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
 import media  # shared video lookup and caption/store-link checks
@@ -230,6 +231,30 @@ def verify_channel(access):
     if len(owned) != 1 or owned != ids(forHandle="@maxmoneysix"):
         raise YouTubeError("Channel mismatch")
     return owned[0]
+
+
+def _analytics(access: str, channel: str) -> int:
+    end = date.today()
+    start = end - timedelta(days=7)
+    url = "https://www.googleapis.com/youtubeAnalytics/v2/reports?" + urllib.parse.urlencode({
+        "ids": "channel==" + channel, "metrics": "views",
+        "startDate": start.isoformat(), "endDate": end.isoformat(),
+    })
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + access})
+    data = _send(request, "YouTube Analytics", 30)[0]
+    rows = data.get("rows") or []
+    return int(rows[0][0]) if rows else 0
+
+
+def verify_access() -> dict:
+    """Prove refresh-token renewal, channel identity and analytics access."""
+    if not env("refresh_token"):
+        raise YouTubeError("Missing in Render: YOUTUBE_REFRESH_TOKEN")
+    access = _token({"grant_type": "refresh_token", "refresh_token": env("refresh_token")}).get("access_token")
+    if not access:
+        raise YouTubeError("Google sent no access token")
+    channel = verify_channel(access)
+    return {"ok": True, "channel_id": channel, "analytics": True, "views_7d": _analytics(access, channel)}
 
 
 def update(video_id, title=None, description=None, product_url=None, apply=False):

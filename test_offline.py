@@ -250,10 +250,47 @@ def test_youtube_upload_and_duplicates() -> None:
                     os.environ[key] = value
 
 
+def test_youtube_verify() -> None:
+    keys = [names[0] for names in youtube.NAMES.values()]
+    old_env = {k: os.environ.get(k) for k in keys}
+    real = (youtube._token, youtube.verify_channel, youtube._analytics)
+    try:
+        for key in keys:
+            os.environ.pop(key, None)
+        try:
+            youtube.verify_access()
+        except youtube.YouTubeError as exc:
+            assert "YOUTUBE_REFRESH_TOKEN" in str(exc)
+        else:
+            raise AssertionError("missing refresh token must fail")
+        for key in keys:
+            os.environ[key] = "x"
+        youtube._token = lambda fields: {"access_token": "a"}
+        youtube.verify_channel = lambda access: "UCtest"
+        youtube._analytics = lambda access, channel: 42
+        assert youtube.verify_access() == {
+            "ok": True, "channel_id": "UCtest", "analytics": True, "views_7d": 42,
+        }
+        youtube._token = lambda fields: {}
+        try:
+            youtube.verify_access()
+        except youtube.YouTubeError as exc:
+            assert "access token" in str(exc)
+        else:
+            raise AssertionError("empty token exchange must fail")
+    finally:
+        youtube._token, youtube.verify_channel, youtube._analytics = real
+        for key, value in old_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def main() -> int:
     tests = [test_default_rotation, test_explicit_actor_and_product, test_fallback_and_bad_host, test_cli_and_outputs,
              test_store_host_allowlist, test_scheduler_next_run, test_daily_job_offline,
-             test_youtube_upload_and_duplicates]
+             test_youtube_upload_and_duplicates, test_youtube_verify]
     for test in tests:
         test()
         print(f"PASS {test.__name__}")
