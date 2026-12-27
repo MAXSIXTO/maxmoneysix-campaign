@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>graphify - graphify-out\graph.html</title>
+<script src="https://unpkg.com/vis-network@9.1.6/standalone/umd/vis-network.min.js"
+        integrity="sha384-Ux6phic9PEHJ38YtrijhkzyJ8yQlH8i/+buBR8s3mAZOJrP1gwyvAcIYl3GWtpX1"
+        crossorigin="anonymous"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f0f1a; color: #e0e0e0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; height: 100vh; overflow: hidden; }
+  #graph { flex: 1; }
+  #sidebar { width: 280px; background: #1a1a2e; border-left: 1px solid #2a2a4e; display: flex; flex-direction: column; overflow: hidden; }
+  #search-wrap { padding: 12px; border-bottom: 1px solid #2a2a4e; }
+  #search { width: 100%; background: #0f0f1a; border: 1px solid #3a3a5e; color: #e0e0e0; padding: 7px 10px; border-radius: 6px; font-size: 13px; outline: none; }
+  #search:focus { border-color: #4E79A7; }
+  #search-results { max-height: 140px; overflow-y: auto; padding: 4px 12px; border-bottom: 1px solid #2a2a4e; display: none; }
+  .search-item { padding: 4px 6px; cursor: pointer; border-radius: 4px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search-item:hover { background: #2a2a4e; }
+  #info-panel { padding: 14px; border-bottom: 1px solid #2a2a4e; min-height: 140px; }
+  #info-panel h3 { font-size: 13px; color: #aaa; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+  #info-content { font-size: 13px; color: #ccc; line-height: 1.6; }
+  #info-content .field { margin-bottom: 5px; }
+  #info-content .field b { color: #e0e0e0; }
+  #info-content .empty { color: #555; font-style: italic; }
+  .neighbor-link { display: block; padding: 2px 6px; margin: 2px 0; border-radius: 3px; cursor: pointer; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid #333; }
+  .neighbor-link:hover { background: #2a2a4e; }
+  #neighbors-list { max-height: 160px; overflow-y: auto; margin-top: 4px; }
+  #legend-wrap { flex: 1; overflow-y: auto; padding: 12px; }
+  #legend-wrap h3 { font-size: 13px; color: #aaa; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .legend-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; border-radius: 4px; font-size: 12px; }
+  .legend-item:hover { background: #2a2a4e; padding-left: 4px; }
+  .legend-item.dimmed { opacity: 0.35; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .legend-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend-count { color: #666; font-size: 11px; }
+  #stats { padding: 10px 14px; border-top: 1px solid #2a2a4e; font-size: 11px; color: #555; }
+  #legend-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 4px 0; }
+  #legend-controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: #aaa; user-select: none; }
+  #legend-controls label:hover { color: #e0e0e0; }
+  .legend-cb, #select-all-cb { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; border: 1.5px solid #3a3a5e; border-radius: 3px; background: #0f0f1a; cursor: pointer; position: relative; flex-shrink: 0; }
+  .legend-cb:checked, #select-all-cb:checked { background: #4E79A7; border-color: #4E79A7; }
+  .legend-cb:checked::after, #select-all-cb:checked::after { content: ''; position: absolute; left: 3.5px; top: 1px; width: 4px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  #select-all-cb:indeterminate { background: #4E79A7; border-color: #4E79A7; }
+  #select-all-cb:indeterminate::after { content: ''; position: absolute; left: 2px; top: 5px; width: 8px; height: 2px; background: #fff; border: none; transform: none; }
+</style>
+</head>
+<body>
+<div id="graph"></div>
+<div id="sidebar">
+  <div id="search-wrap">
+    <input id="search" type="text" placeholder="Search nodes..." autocomplete="off">
+    <div id="search-results"></div>
+  </div>
+  <div id="info-panel">
+    <h3>Node Info</h3>
+    <div id="info-content"><span class="empty">Click a node to inspect it</span></div>
+  </div>
+  <div id="legend-wrap">
+    <h3>Communities</h3>
+    <div id="legend-controls">
+      <label><input type="checkbox" id="select-all-cb" checked onchange="toggleAllCommunities(!this.checked)">Select All</label>
+    </div>
+    <div id="legend"></div>
+  </div>
+  <div id="stats">37 nodes &middot; 56 edges &middot; 9 communities</div>
+</div>
+<script>
+const RAW_NODES = [{"id": "raw_billie_eilish_sneaker_shopping_complex_video", "label": "Billie Eilish Goes Sneaker Shopping With Complex", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 40.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Billie Eilish Goes Sneaker Shopping With Complex", "community": 1, "community_name": "Eilish Episode Core & Unique Hooks", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "document", "degree": 18}, {"id": "raw_billie_eilish_sneaker_shopping_complex_youtube", "label": "YouTube", "color": {"background": "#9C755F", "border": "#9C755F", "highlight": {"background": "#ffffff", "border": "#9C755F"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "YouTube", "community": 8, "community_name": "Platform Tag (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_billie_eilish_sneaker_shopping_complex_celebrity_interview_branded_content", "label": "Celebrity Interview Branded Content (niche)", "color": {"background": "#FF9DA7", "border": "#FF9DA7", "highlight": {"background": "#ffffff", "border": "#FF9DA7"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Celebrity Interview Branded Content (niche)", "community": 7, "community_name": "Niche Tag (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_billie_eilish_sneaker_shopping_complex_sneaker_shopping_franchise", "label": "Sneaker Shopping Franchise (Complex Originals)", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 18.3, "font": {"size": 12, "color": "#ffffff"}, "title": "Sneaker Shopping Franchise (Complex Originals)", "community": 2, "community_name": "Delayed-Payoff Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 5}, {"id": "raw_billie_eilish_sneaker_shopping_complex_cold_open_curiosity_hook", "label": "Cold Open Curiosity Hook", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Cold Open Curiosity Hook", "community": 2, "community_name": "Delayed-Payoff Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_billie_eilish_sneaker_shopping_complex_in_medias_res_reveal", "label": "In Medias Res Guest Reveal", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "In Medias Res Guest Reveal", "community": 1, "community_name": "Eilish Episode Core & Unique Hooks", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_billie_eilish_sneaker_shopping_complex_callback_running_bit", "label": "Callback / Running Bit", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Callback / Running Bit", "community": 1, "community_name": "Eilish Episode Core & Unique Hooks", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 3}, {"id": "raw_billie_eilish_sneaker_shopping_complex_delayed_payoff_reveal", "label": "Delayed-Payoff Franchise Reveal", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Delayed-Payoff Franchise Reveal", "community": 2, "community_name": "Delayed-Payoff Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 3}, {"id": "raw_billie_eilish_sneaker_shopping_complex_b_roll_cutaway_during_exposition", "label": "B-Roll Cutaway During Exposition", "color": {"background": "#B07AA1", "border": "#B07AA1", "highlight": {"background": "#ffffff", "border": "#B07AA1"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "B-Roll Cutaway During Exposition", "community": 6, "community_name": "B-Roll Cutaway Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_billie_eilish_sneaker_shopping_complex_context_caption_overlay", "label": "On-Screen Context Caption", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "On-Screen Context Caption", "community": 3, "community_name": "Context Caption Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 3}, {"id": "raw_billie_eilish_sneaker_shopping_complex_audio_sting_section_marker", "label": "Audio Sting Section Marker", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 11.7, "font": {"size": 0, "color": "#ffffff"}, "title": "Audio Sting Section Marker", "community": 1, "community_name": "Eilish Episode Core & Unique Hooks", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 1}, {"id": "raw_billie_eilish_sneaker_shopping_complex_co_branded_promotional_cta", "label": "Co-Branded Promotional CTA", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Co-Branded Promotional CTA", "community": 4, "community_name": "Co-Branded CTA Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 3}, {"id": "raw_billie_eilish_sneaker_shopping_complex_franchise_shell_anticipation", "label": "Franchise Shell Anticipation", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Franchise Shell Anticipation", "community": 5, "community_name": "Franchise Anticipation Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 3}, {"id": "raw_billie_eilish_sneaker_shopping_complex_billie_eilish", "label": "Billie Eilish (guest)", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Billie Eilish (guest)", "community": 1, "community_name": "Eilish Episode Core & Unique Hooks", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 3}, {"id": "raw_billie_eilish_sneaker_shopping_complex_host_joe", "label": "Host Joe (Complex)", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Host Joe (Complex)", "community": 1, "community_name": "Eilish Episode Core & Unique Hooks", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_billie_eilish_sneaker_shopping_complex_stadium_goods", "label": "Stadium Goods, NYC", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 11.7, "font": {"size": 0, "color": "#ffffff"}, "title": "Stadium Goods, NYC", "community": 1, "community_name": "Eilish Episode Core & Unique Hooks", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 1}, {"id": "raw_billie_eilish_sneaker_shopping_complex_takashi_murakami", "label": "Takashi Murakami", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Takashi Murakami", "community": 3, "community_name": "Context Caption Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 3}, {"id": "raw_billie_eilish_sneaker_shopping_complex_garage_magazine", "label": "Garage Magazine", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Garage Magazine", "community": 3, "community_name": "Context Caption Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_billie_eilish_sneaker_shopping_complex_when_we_all_fall_asleep_album", "label": "When We All Fall Asleep, Where Do We Go?", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "When We All Fall Asleep, Where Do We Go?", "community": 4, "community_name": "Co-Branded CTA Pattern (cross-video)", "source_file": "raw/billie-eilish-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_video", "label": "Tyla Goes Sneaker Shopping With Complex", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 36.7, "font": {"size": 12, "color": "#ffffff"}, "title": "Tyla Goes Sneaker Shopping With Complex", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "document", "degree": 16}, {"id": "raw_tyla_sneaker_shopping_complex_tyla", "label": "Tyla (guest, artist)", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Tyla (guest, artist)", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_complex", "label": "Complex (publisher)", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 11.7, "font": {"size": 0, "color": "#ffffff"}, "title": "Complex (publisher)", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "concept", "degree": 1}, {"id": "raw_tyla_sneaker_shopping_complex_sneaker_shopping_franchise", "label": "Sneaker Shopping Franchise (Tyla Episode)", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Sneaker Shopping Franchise (Tyla Episode)", "community": 2, "community_name": "Delayed-Payoff Pattern (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_flight_club", "label": "Flight Club (NYC venue)", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 11.7, "font": {"size": 0, "color": "#ffffff"}, "title": "Flight Club (NYC venue)", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "concept", "degree": 1}, {"id": "raw_tyla_sneaker_shopping_complex_jd_sports", "label": "JD Sports (sponsor)", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "JD Sports (sponsor)", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "concept", "degree": 3}, {"id": "raw_tyla_sneaker_shopping_complex_album_a_pop", "label": "A*Pop (Tyla album)", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 11.7, "font": {"size": 0, "color": "#ffffff"}, "title": "A*Pop (Tyla album)", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "concept", "degree": 1}, {"id": "raw_tyla_sneaker_shopping_complex_youtube", "label": "YouTube", "color": {"background": "#9C755F", "border": "#9C755F", "highlight": {"background": "#ffffff", "border": "#9C755F"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "YouTube", "community": 8, "community_name": "Platform Tag (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_celebrity_interview_branded_content", "label": "Celebrity Interview Branded Content (niche)", "color": {"background": "#FF9DA7", "border": "#FF9DA7", "highlight": {"background": "#ffffff", "border": "#FF9DA7"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Celebrity Interview Branded Content (niche)", "community": 7, "community_name": "Niche Tag (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "concept", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_sponsor_bumper_cold_open", "label": "Sponsor Bumper Cold Open", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Sponsor Bumper Cold Open", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 3}, {"id": "raw_tyla_sneaker_shopping_complex_mid_roll_sponsor_ad_read", "label": "Mid-Roll Sponsor Ad Read", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Mid-Roll Sponsor Ad Read", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 3}, {"id": "raw_tyla_sneaker_shopping_complex_surprise_bonus_gift", "label": "Surprise Bonus Gift Reveal", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Surprise Bonus Gift Reveal", "community": 5, "community_name": "Franchise Anticipation Pattern (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_stylized_chapter_title_card", "label": "Stylized Chapter-Title Text Card", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 11.7, "font": {"size": 0, "color": "#ffffff"}, "title": "Stylized Chapter-Title Text Card", "community": 0, "community_name": "Tyla Episode Core & Sponsors", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 1}, {"id": "raw_tyla_sneaker_shopping_complex_delayed_payoff_reveal", "label": "Delayed-Payoff Franchise Reveal (Branded Receipt Card)", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Delayed-Payoff Franchise Reveal (Branded Receipt Card)", "community": 2, "community_name": "Delayed-Payoff Pattern (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_context_caption_overlay", "label": "On-Screen Context Caption (Album Fact Lower-Third)", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "On-Screen Context Caption (Album Fact Lower-Third)", "community": 3, "community_name": "Context Caption Pattern (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_b_roll_cutaway_during_exposition", "label": "B-Roll Cutaway During Exposition", "color": {"background": "#B07AA1", "border": "#B07AA1", "highlight": {"background": "#ffffff", "border": "#B07AA1"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "B-Roll Cutaway During Exposition", "community": 6, "community_name": "B-Roll Cutaway Pattern (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_co_branded_promotional_cta", "label": "Co-Branded Promotional CTA", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 13.3, "font": {"size": 0, "color": "#ffffff"}, "title": "Co-Branded Promotional CTA", "community": 4, "community_name": "Co-Branded CTA Pattern (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 2}, {"id": "raw_tyla_sneaker_shopping_complex_franchise_shell_anticipation", "label": "Franchise Shell Anticipation", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 15.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Franchise Shell Anticipation", "community": 5, "community_name": "Franchise Anticipation Pattern (cross-video)", "source_file": "raw/tyla-sneaker-shopping-complex.md", "file_type": "rationale", "degree": 3}];
+const RAW_EDGES = [{"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_audio_sting_section_marker", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_b_roll_cutaway_during_exposition", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_billie_eilish", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_callback_running_bit", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_celebrity_interview_branded_content", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_co_branded_promotional_cta", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_cold_open_curiosity_hook", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_context_caption_overlay", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_delayed_payoff_reveal", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_franchise_shell_anticipation", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_garage_magazine", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_host_joe", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_in_medias_res_reveal", "label": "implements", "title": "implements [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_sneaker_shopping_franchise", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_stadium_goods", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_takashi_murakami", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_when_we_all_fall_asleep_album", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_video", "to": "raw_billie_eilish_sneaker_shopping_complex_youtube", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_youtube", "to": "raw_tyla_sneaker_shopping_complex_youtube", "label": "semantically_similar_to", "title": "semantically_similar_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_celebrity_interview_branded_content", "to": "raw_tyla_sneaker_shopping_complex_celebrity_interview_branded_content", "label": "semantically_similar_to", "title": "semantically_similar_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_sneaker_shopping_franchise", "to": "raw_billie_eilish_sneaker_shopping_complex_cold_open_curiosity_hook", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_sneaker_shopping_franchise", "to": "raw_billie_eilish_sneaker_shopping_complex_delayed_payoff_reveal", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_sneaker_shopping_franchise", "to": "raw_billie_eilish_sneaker_shopping_complex_franchise_shell_anticipation", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_sneaker_shopping_franchise", "to": "raw_tyla_sneaker_shopping_complex_sneaker_shopping_franchise", "label": "semantically_similar_to", "title": "semantically_similar_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_in_medias_res_reveal", "to": "raw_billie_eilish_sneaker_shopping_complex_billie_eilish", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_callback_running_bit", "to": "raw_billie_eilish_sneaker_shopping_complex_billie_eilish", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_callback_running_bit", "to": "raw_billie_eilish_sneaker_shopping_complex_host_joe", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_delayed_payoff_reveal", "to": "raw_tyla_sneaker_shopping_complex_delayed_payoff_reveal", "label": "semantically_similar_to", "title": "semantically_similar_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_b_roll_cutaway_during_exposition", "to": "raw_tyla_sneaker_shopping_complex_b_roll_cutaway_during_exposition", "label": "semantically_similar_to", "title": "semantically_similar_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_context_caption_overlay", "to": "raw_billie_eilish_sneaker_shopping_complex_takashi_murakami", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_context_caption_overlay", "to": "raw_tyla_sneaker_shopping_complex_context_caption_overlay", "label": "semantically_similar_to", "title": "semantically_similar_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_co_branded_promotional_cta", "to": "raw_billie_eilish_sneaker_shopping_complex_when_we_all_fall_asleep_album", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_co_branded_promotional_cta", "to": "raw_tyla_sneaker_shopping_complex_co_branded_promotional_cta", "label": "semantically_similar_to", "title": "semantically_similar_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_franchise_shell_anticipation", "to": "raw_tyla_sneaker_shopping_complex_franchise_shell_anticipation", "label": "semantically_similar_to", "title": "semantically_similar_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "raw_billie_eilish_sneaker_shopping_complex_takashi_murakami", "to": "raw_billie_eilish_sneaker_shopping_complex_garage_magazine", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_b_roll_cutaway_during_exposition", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_celebrity_interview_branded_content", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_co_branded_promotional_cta", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_complex", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_context_caption_overlay", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_delayed_payoff_reveal", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_flight_club", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_franchise_shell_anticipation", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_jd_sports", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_mid_roll_sponsor_ad_read", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_sneaker_shopping_franchise", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_sponsor_bumper_cold_open", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_stylized_chapter_title_card", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_surprise_bonus_gift", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_tyla", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_video", "to": "raw_tyla_sneaker_shopping_complex_youtube", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_tyla", "to": "raw_tyla_sneaker_shopping_complex_album_a_pop", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_jd_sports", "to": "raw_tyla_sneaker_shopping_complex_mid_roll_sponsor_ad_read", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_jd_sports", "to": "raw_tyla_sneaker_shopping_complex_sponsor_bumper_cold_open", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_sponsor_bumper_cold_open", "to": "raw_tyla_sneaker_shopping_complex_mid_roll_sponsor_ad_read", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "raw_tyla_sneaker_shopping_complex_surprise_bonus_gift", "to": "raw_tyla_sneaker_shopping_complex_franchise_shell_anticipation", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}];
+const LEGEND = [{"cid": 0, "color": "#4E79A7", "label": "Tyla Episode Core &amp; Sponsors", "count": 9}, {"cid": 1, "color": "#F28E2B", "label": "Eilish Episode Core &amp; Unique Hooks", "count": 7}, {"cid": 2, "color": "#E15759", "label": "Delayed-Payoff Pattern (cross-video)", "count": 5}, {"cid": 3, "color": "#76B7B2", "label": "Context Caption Pattern (cross-video)", "count": 4}, {"cid": 4, "color": "#59A14F", "label": "Co-Branded CTA Pattern (cross-video)", "count": 3}, {"cid": 5, "color": "#EDC948", "label": "Franchise Anticipation Pattern (cross-video)", "count": 3}, {"cid": 6, "color": "#B07AA1", "label": "B-Roll Cutaway Pattern (cross-video)", "count": 2}, {"cid": 7, "color": "#FF9DA7", "label": "Niche Tag (cross-video)", "count": 2}, {"cid": 8, "color": "#9C755F", "label": "Platform Tag (cross-video)", "count": 2}];
+
+// HTML-escape helper — prevents XSS when injecting graph data into innerHTML
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// Build vis datasets
+const nodesDS = new vis.DataSet(RAW_NODES.map(n => ({
+  id: n.id, label: n.label, color: n.color, size: n.size,
+  font: n.font, title: n.title,
+  _community: n.community, _community_name: n.community_name,
+  _source_file: n.source_file, _file_type: n.file_type, _degree: n.degree,
+})));
+
+const edgesDS = new vis.DataSet(RAW_EDGES.map((e, i) => ({
+  id: i, from: e.from, to: e.to,
+  label: '',
+  title: e.title,
+  dashes: e.dashes,
+  width: e.width,
+  color: e.color,
+  arrows: { to: { enabled: true, scaleFactor: 0.5 } },
+})));
+
+const container = document.getElementById('graph');
+const network = new vis.Network(container, { nodes: nodesDS, edges: edgesDS }, {
+  physics: {
+    enabled: true,
+    solver: 'forceAtlas2Based',
+    forceAtlas2Based: {
+      gravitationalConstant: -60,
+      centralGravity: 0.005,
+      springLength: 120,
+      springConstant: 0.08,
+      damping: 0.4,
+      avoidOverlap: 0.8,
+    },
+    stabilization: { iterations: 200, fit: true },
+  },
+  interaction: {
+    hover: true,
+    tooltipDelay: 100,
+    hideEdgesOnDrag: true,
+    navigationButtons: false,
+    keyboard: false,
+  },
+  nodes: { shape: 'dot', borderWidth: 1.5 },
+  edges: { smooth: { type: 'continuous', roundness: 0.2 }, selectionWidth: 3 },
+});
+
+network.once('stabilizationIterationsDone', () => {
+  network.setOptions({ physics: { enabled: false } });
+});
+
+function showInfo(nodeId) {
+  const n = nodesDS.get(nodeId);
+  if (!n) return;
+  const neighborIds = network.getConnectedNodes(nodeId);
+  const neighborItems = neighborIds.map(nid => {
+    const nb = nodesDS.get(nid);
+    const color = nb ? nb.color.background : '#555';
+    return `<span class="neighbor-link" style="border-left-color:${esc(color)}" onclick="focusNode(${JSON.stringify(nid)})">${esc(nb ? nb.label : nid)}</span>`;
+  }).join('');
+  document.getElementById('info-content').innerHTML = `
+    <div class="field"><b>${esc(n.label)}</b></div>
+    <div class="field">Type: ${esc(n._file_type || 'unknown')}</div>
+    <div class="field">Community: ${esc(n._community_name)}</div>
+    <div class="field">Source: ${esc(n._source_file || '-')}</div>
+    <div class="field">Degree: ${n._degree}</div>
+    ${neighborIds.length ? `<div class="field" style="margin-top:8px;color:#aaa;font-size:11px">Neighbors (${neighborIds.length})</div><div id="neighbors-list">${neighborItems}</div>` : ''}
+  `;
+}
+
+function focusNode(nodeId) {
+  network.focus(nodeId, { scale: 1.4, animation: true });
+  network.selectNodes([nodeId]);
+  showInfo(nodeId);
+}
+
+// Track hovered node — hover detection is more reliable than click params
+let hoveredNodeId = null;
+network.on('hoverNode', params => {
+  hoveredNodeId = params.node;
+  container.style.cursor = 'pointer';
+});
+network.on('blurNode', () => {
+  hoveredNodeId = null;
+  container.style.cursor = 'default';
+});
+container.addEventListener('click', () => {
+  if (hoveredNodeId !== null) {
+    showInfo(hoveredNodeId);
+    network.selectNodes([hoveredNodeId]);
+  }
+});
+network.on('click', params => {
+  if (params.nodes.length > 0) {
+    showInfo(params.nodes[0]);
+  } else if (hoveredNodeId === null) {
+    document.getElementById('info-content').innerHTML = '<span class="empty">Click a node to inspect it</span>';
+  }
+});
+
+const searchInput = document.getElementById('search');
+const searchResults = document.getElementById('search-results');
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.toLowerCase().trim();
+  searchResults.innerHTML = '';
+  if (!q) { searchResults.style.display = 'none'; return; }
+  const matches = RAW_NODES.filter(n => n.label.toLowerCase().includes(q)).slice(0, 20);
+  if (!matches.length) { searchResults.style.display = 'none'; return; }
+  searchResults.style.display = 'block';
+  matches.forEach(n => {
+    const el = document.createElement('div');
+    el.className = 'search-item';
+    el.textContent = n.label;
+    el.style.borderLeft = `3px solid ${n.color.background}`;
+    el.style.paddingLeft = '8px';
+    el.onclick = () => {
+      network.focus(n.id, { scale: 1.5, animation: true });
+      network.selectNodes([n.id]);
+      showInfo(n.id);
+      searchResults.style.display = 'none';
+      searchInput.value = '';
+    };
+    searchResults.appendChild(el);
+  });
+});
+document.addEventListener('click', e => {
+  if (!searchResults.contains(e.target) && e.target !== searchInput)
+    searchResults.style.display = 'none';
+});
+
+const hiddenCommunities = new Set();
+
+const selectAllCb = document.getElementById('select-all-cb');
+
+function updateSelectAllState() {
+  const total = LEGEND.length;
+  const hidden = hiddenCommunities.size;
+  selectAllCb.checked = hidden === 0;
+  selectAllCb.indeterminate = hidden > 0 && hidden < total;
+}
+
+function toggleAllCommunities(hide) {
+  document.querySelectorAll('.legend-item').forEach(item => {
+    hide ? item.classList.add('dimmed') : item.classList.remove('dimmed');
+  });
+  document.querySelectorAll('.legend-cb').forEach(cb => {
+    cb.checked = !hide;
+  });
+  LEGEND.forEach(c => {
+    if (hide) hiddenCommunities.add(c.cid); else hiddenCommunities.delete(c.cid);
+  });
+  const updates = RAW_NODES.map(n => ({ id: n.id, hidden: hide }));
+  nodesDS.update(updates);
+  updateSelectAllState();
+}
+
+const legendEl = document.getElementById('legend');
+LEGEND.forEach(c => {
+  const item = document.createElement('div');
+  item.className = 'legend-item';
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.className = 'legend-cb';
+  cb.checked = true;
+  cb.addEventListener('change', (e) => {
+    e.stopPropagation();
+    if (cb.checked) {
+      hiddenCommunities.delete(c.cid);
+      item.classList.remove('dimmed');
+    } else {
+      hiddenCommunities.add(c.cid);
+      item.classList.add('dimmed');
+    }
+    const updates = RAW_NODES
+      .filter(n => n.community === c.cid)
+      .map(n => ({ id: n.id, hidden: !cb.checked }));
+    nodesDS.update(updates);
+    updateSelectAllState();
+  });
+  item.innerHTML = `<div class="legend-dot" style="background:${c.color}"></div>
+    <span class="legend-label">${c.label}</span>
+    <span class="legend-count">${c.count}</span>`;
+  item.prepend(cb);
+  item.onclick = (e) => {
+    if (e.target === cb) return;
+    cb.checked = !cb.checked;
+    cb.dispatchEvent(new Event('change'));
+  };
+  legendEl.appendChild(item);
+});
+</script>
+<script>
+// Render hyperedges as shaded regions
+const hyperedges = [{"id": "tyla_episode_confirmed_recurring_retention_devices", "label": "Confirmed Recurring Retention Devices (vs. Eilish Episode)", "nodes": ["raw_tyla_sneaker_shopping_complex_delayed_payoff_reveal", "raw_tyla_sneaker_shopping_complex_context_caption_overlay", "raw_tyla_sneaker_shopping_complex_b_roll_cutaway_during_exposition", "raw_tyla_sneaker_shopping_complex_co_branded_promotional_cta", "raw_tyla_sneaker_shopping_complex_franchise_shell_anticipation"], "relation": "participate_in", "confidence_score": 1.0, "source_file": "raw/tyla-sneaker-shopping-complex.md"}, {"id": "tyla_episode_new_monetization_beats", "label": "New Structural Monetization Beats", "nodes": ["raw_tyla_sneaker_shopping_complex_sponsor_bumper_cold_open", "raw_tyla_sneaker_shopping_complex_mid_roll_sponsor_ad_read", "raw_tyla_sneaker_shopping_complex_jd_sports"], "relation": "form", "confidence_score": 1.0, "source_file": "raw/tyla-sneaker-shopping-complex.md"}, {"id": "tyla_episode_checkout_climax", "label": "Checkout-Segment Climax Mechanics", "nodes": ["raw_tyla_sneaker_shopping_complex_surprise_bonus_gift", "raw_tyla_sneaker_shopping_complex_delayed_payoff_reveal", "raw_tyla_sneaker_shopping_complex_franchise_shell_anticipation"], "relation": "participate_in", "confidence_score": 0.85, "source_file": "raw/tyla-sneaker-shopping-complex.md"}];
+// afterDrawing passes ctx already transformed to network coordinate space.
+// Draw node positions raw — no manual pan/zoom/DPR math needed.
+network.on('afterDrawing', function(ctx) {
+    hyperedges.forEach(h => {
+        const positions = h.nodes
+            .map(nid => network.getPositions([nid])[nid])
+            .filter(p => p !== undefined);
+        if (positions.length < 2) return;
+        ctx.save();
+        ctx.globalAlpha = 0.12;
+        ctx.fillStyle = '#6366f1';
+        ctx.strokeStyle = '#6366f1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        // Centroid and expanded hull in network coordinates
+        const cx = positions.reduce((s, p) => s + p.x, 0) / positions.length;
+        const cy = positions.reduce((s, p) => s + p.y, 0) / positions.length;
+        const expanded = positions.map(p => ({
+            x: cx + (p.x - cx) * 1.15,
+            y: cy + (p.y - cy) * 1.15
+        }));
+        ctx.moveTo(expanded[0].x, expanded[0].y);
+        expanded.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 0.4;
+        ctx.stroke();
+        // Label
+        ctx.globalAlpha = 0.8;
+        ctx.fillStyle = '#4f46e5';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(h.label, cx, cy - 5);
+        ctx.restore();
+    });
+});
+</script>
+</body>
+</html>

@@ -126,11 +126,13 @@ def release(day: str) -> None:
     _d1("DELETE FROM youtube_uploads WHERE day = ? AND video_id IS NULL", [day])
 
 
-def start_session(access: str, path: Path, title: str, description: str) -> str:
+def start_session(access: str, path: Path, title: str, description: str, privacy: str = "public") -> str:
+    if privacy not in ("public", "unlisted", "private"):
+        privacy = "public"
     metadata = {
         "snippet": {"title": title, "description": description, "categoryId": "22"},
         "status": {
-            "privacyStatus": "public",
+            "privacyStatus": privacy,
             "selfDeclaredMadeForKids": False,
             "containsSyntheticMedia": os.environ.get("YOUTUBE_SYNTHETIC", "1") != "0",
         },
@@ -191,7 +193,8 @@ def upload_day(day: str, video_dir: Path | None = None, queue_dir: Path | None =
         if not access:
             raise YouTubeError("Google sent no access token")
         verify_channel(access)
-        location = start_session(access, path, title, description)
+        location = start_session(access, path, title, description,
+                                 os.environ.get("MM6_UPLOAD_PRIVACY") or "public")
         sending = True
         data = send_file(location, access, path)
     except (YouTubeError, media.MediaError, OSError, ValueError) as exc:

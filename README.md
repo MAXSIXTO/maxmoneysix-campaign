@@ -17,6 +17,9 @@ It has no Amazon links and no Gear Verdict links.
 | `queue/` | Generated daily queue files |
 | `videos/` | The day's finished video, named `YYYY-MM-DD.mp4` |
 | `test_offline.py` | Offline checks. No secrets, no network |
+| `pipeline/` | LangGraph pipeline: scout -> verify -> analyze -> produce -> publish (local only, not on Render) |
+| `pattern-library/` | REINA video pattern library (graphify graph + raw analysis reports) |
+| `test_pipeline.py` | Offline checks for the pipeline package. No secrets, no network |
 | `Dockerfile` and `render.yaml` | Render setup |
 
 ## Run by hand
@@ -30,6 +33,27 @@ python3 test_offline.py
 By default one product is picked per day, so each video shows one shirt. The
 default actor is Maximo. Pass `--product` and `--actor` to pick exact ids from
 `products.json` and `actors.json` (for example `--actor la-patrona`).
+
+## Run the pipeline
+
+The LangGraph pipeline researches, ranks and queues a day, then optionally
+uploads. Local only — needs `python -m pip install -r pipeline/requirements.txt`
+plus `graphify install --platform claude` (one time). Never runs on Render.
+
+```sh
+python3 -m pipeline.run                    # research pass, no upload
+python3 -m pipeline.run --stage scout      # one stage
+python3 -m pipeline.run --date 2026-12-27  # pin the queue date
+python3 -m pipeline.run --publish          # research pass + YouTube upload
+python3 test_pipeline.py                   # offline checks
+```
+
+Nodes: `scout` (YouTube API lane + Playwright search lane), `verify` (dedupe,
+positive-growth-first ranking), `analyze` (graphify pattern query, writes
+`pattern-library/pending/<date>.json`), `produce` (queue files + REINA pattern
+section), `publish` (skipped unless `--publish`; uploads are private when
+`MM6_UPLOAD_PRIVACY=private`). Secrets come from the environment and are never
+logged.
 
 ## Run the server
 

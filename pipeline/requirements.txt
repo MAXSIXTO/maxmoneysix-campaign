@@ -1,0 +1,7 @@
+# Local-only pipeline dependencies. NOT installed on Render (see Dockerfile).
+# Install: python -m pip install -r pipeline/requirements.txt
+langgraph>=1.3,<2
+langgraph-checkpoint-sqlite>=2
+playwright>=1.66
+# graphifyy provides the `graphify` CLI used by the analyze node:
+graphifyy>=0.9
