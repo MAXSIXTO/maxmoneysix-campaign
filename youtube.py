@@ -126,11 +126,25 @@ def release(day: str) -> None:
     _d1("DELETE FROM youtube_uploads WHERE day = ? AND video_id IS NULL", [day])
 
 
-def start_session(access: str, path: Path, title: str, description: str, privacy: str = "public") -> str:
+def start_session(access: str, path: Path, title: str, description: str,
+                  privacy: str = "public", tags: list[str] | None = None) -> str:
     if privacy not in ("public", "unlisted", "private"):
         privacy = "public"
+    snippet: dict = {"title": title, "description": description, "categoryId": "22"}
+    clean_tags: list[str] = []
+    if tags:
+        total = 0
+        for tag in tags:
+            tag = str(tag).strip().replace("<", "").replace(">", "")[:60]
+            cost = len(tag) + (1 if clean_tags else 0)
+            if not tag or total + cost > 500 or len(clean_tags) >= 30:
+                break
+            clean_tags.append(tag)
+            total += cost
+    if clean_tags:
+        snippet["tags"] = clean_tags
     metadata = {
-        "snippet": {"title": title, "description": description, "categoryId": "22"},
+        "snippet": snippet,
         "status": {
             "privacyStatus": privacy,
             "selfDeclaredMadeForKids": False,
@@ -184,8 +198,10 @@ def upload_day(day: str, video_dir: Path | None = None, queue_dir: Path | None =
         folder = Path(queue_dir) if queue_dir else media.QUEUE_DIR
         payload = json.loads((folder / f"{day}.json").read_text(encoding="utf-8"))
         name = str((payload.get("product") or {}).get("name") or "MAXMONEYSIX")
-        title = name.replace("<", "").replace(">", "")[:100]
-        description = caption.replace("<", "").replace(">", "")
+        md = payload.get("metadata") or {}
+        title = str(md.get("title") or name).replace("<", "").replace(">", "").replace("\n", " ")[:100]
+        description = str(md.get("description") or caption).replace("<", "").replace(">", "")[:5000]
+        tags = md.get("tags") if isinstance(md.get("tags"), list) else None
         claimed = claim(day, hashlib.sha256(path.read_bytes()).hexdigest())
         if not claimed:
             return {**base, "skipped": True, "reason": "Duplicate: date or file already in the ledger."}
@@ -194,7 +210,8 @@ def upload_day(day: str, video_dir: Path | None = None, queue_dir: Path | None =
             raise YouTubeError("Google sent no access token")
         verify_channel(access)
         location = start_session(access, path, title, description,
-                                 os.environ.get("MM6_UPLOAD_PRIVACY") or "public")
+                                 os.environ.get("MM6_UPLOAD_PRIVACY") or "public",
+                                 tags=tags)
         sending = True
         data = send_file(location, access, path)
     except (YouTubeError, media.MediaError, OSError, ValueError) as exc:

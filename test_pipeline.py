@@ -213,6 +213,69 @@ def test_publish_gate():
     print("PASS test_publish_gate")
 
 
+def test_metadata_engine():
+    from pipeline import metadata as m
+    link = "https://lareina.homes/products/maxmoneysix-legacy-hustle-white-edition"
+    payload = {
+        "date": "2026-12-28",
+        "brand": "MAXMONEYSIX",
+        "product": {
+            "id": "maxmoneysix-legacy-hustle-white-edition",
+            "name": "MAXMONEYSIX LEGACY | HUSTLE — White Edition",
+            "points": ["premium blank", "crown energy"],
+            "link": link,
+        },
+    }
+    md = m.build_metadata(payload)
+    title = md["title"]
+    assert len(title) <= 100, f"title too long: {len(title)}"
+    assert title.endswith(" #shorts"), title
+    assert "MAXMONEYSIX LEGACY | HUSTLE — White Edition" in title, title
+    assert "<" not in title and ">" not in title and "\n" not in title
+    assert isinstance(md["tags"], list) and md["tags"], "tags must be a non-empty list"
+    assert all("#" not in t for t in md["tags"]), "API tags are plain keywords"
+    total = sum(len(t) for t in md["tags"]) + len(md["tags"]) - 1
+    assert total <= 500, f"tags exceed 500 chars: {total}"
+    tags = md["hashtags"]
+    assert 1 <= len(tags) <= 12 and all(t.startswith("#") for t in tags), tags
+    desc = md["description"]
+    assert desc.count(link) == 1, "store link exactly once"
+    assert "Paid link" in desc, "disclosure present"
+    assert len(desc.encode("utf-8")) <= 5000, "description byte cap"
+    assert "<" not in desc and ">" not in desc
+    assert "$89.99" in desc, "price looked up from products.json"
+    assert md["type"] == "other" and md["vibe"] == "street", (md["type"], md["vibe"])
+    again = m.build_metadata(payload)
+    assert again == md, "same day is deterministic"
+    print("PASS test_metadata_engine")
+
+
+def test_metadata_inference():
+    from pipeline import metadata as m
+    assert m.infer_type({"category": "hoodie", "name": "X"}) == "hoodie"
+    assert m.infer_type({"category": "tee", "name": "X"}) == "tee"
+    assert m.infer_type({"category": "apparel", "name": "Boss Babe Hoodie"}) == "hoodie"
+    assert m.infer_type({"category": "apparel", "name": "Crown Crest Tee"}) == "tee"
+    assert m.infer_type({"category": "apparel", "name": "HUSTLE Edition"}) == "other"
+    assert m.infer_vibe({"name": "I AM BARRIO ICONIC Tee"}) == "authentic"
+    assert m.infer_vibe({"name": "LA REINA DEL CARTEL Hoodie"}) == "authentic"
+    assert m.infer_vibe({"name": "Crown Crest Tee 3D Gold"}) == "luxury"
+    assert m.infer_vibe({"name": "MAXMONEY SIX Crown Tee"}) == "street"
+    print("PASS test_metadata_inference")
+
+
+def test_metadata_rotation():
+    from pipeline import metadata as m
+    payload = {
+        "date": "2026-01-01",
+        "brand": "MAXMONEYSIX",
+        "product": {"id": "none", "name": "Test Tee", "points": [], "link": ""},
+    }
+    titles = {m.build_metadata(payload, rot=r)["title"] for r in range(6)}
+    assert len(titles) == 6, f"rotation must vary the hook: {len(titles)}"
+    print("PASS test_metadata_rotation")
+
+
 if __name__ == "__main__":
     test_parse_views()
     test_extract_youtube_videos()
@@ -225,4 +288,7 @@ if __name__ == "__main__":
     test_graph_compiles()
     test_publish_gate()
     test_measure_gate()
+    test_metadata_engine()
+    test_metadata_inference()
+    test_metadata_rotation()
     print("All pipeline checks passed.")

@@ -262,6 +262,8 @@ def produce(state: dict) -> dict:
         patterns=patterns,
     )
     payload["hooks"] = {"primary": batch[0], "variants": batch}
+    from . import metadata as meta_engine
+    payload["metadata"] = meta_engine.build_metadata(payload)
     if patterns:
         payload["reina_patterns"] = patterns[:4000]
         payload["reina_pending"] = state.get("pending_path")
@@ -278,6 +280,13 @@ def produce(state: dict) -> dict:
                      for i, h in enumerate(batch, 1)]
             additions.append("## Hook factory\n\nPrimary: " + batch[0]["text"]
                              + "\n\n" + "\n".join(lines))
+        md_meta = payload.get("metadata") or {}
+        if md_meta and "YouTube metadata" not in markdown:
+            additions.append(
+                "## YouTube metadata\n\nTitle: " + md_meta.get("title", "")
+                + "\n\nTags: " + ", ".join(md_meta.get("tags") or [])
+                + "\n\nHashtags: " + " ".join(md_meta.get("hashtags") or [])
+                + "\n\nDescription:\n\n" + md_meta.get("description", ""))
         if additions:
             md_path.write_text(markdown + "\n\n" + "\n\n".join(additions) + "\n",
                                encoding="utf-8")
@@ -289,6 +298,7 @@ def produce(state: dict) -> dict:
         "trend": payload.get("trend"),
         "md": str(md_path),
         "patterns_attached": bool(patterns),
+        "title": (payload.get("metadata") or {}).get("title"),
     }, "hooks": {"primary": batch[0], "variants": batch}}
 
 

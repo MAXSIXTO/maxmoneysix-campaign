@@ -205,7 +205,7 @@ def test_youtube_upload_and_duplicates() -> None:
             rows.discard(params[0])
         return {"meta": {"changes": 0}}
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise youtube.YouTubeError("boom")
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -229,8 +229,8 @@ def test_youtube_upload_and_duplicates() -> None:
             youtube.verify_channel = lambda access: "test"
             youtube.start_session = fail
             assert youtube.upload_day(day, root, root)["ok"] is False and not rows, "claim released"
-            youtube.start_session = lambda *a: "https://www.googleapis.com/x"
-            youtube.send_file = lambda *a: {"id": "abc", "status": {"privacyStatus": "public"}}
+            youtube.start_session = lambda *a, **k: "https://www.googleapis.com/x"
+            youtube.send_file = lambda *a, **k: {"id": "abc", "status": {"privacyStatus": "public"}}
             done = youtube.upload_day(day, root, root)
             assert done["uploaded"] is True and done["url"] == "https://youtu.be/abc"
             assert youtube.upload_day(day, root, root)["uploaded"] is False, "duplicate blocked"
