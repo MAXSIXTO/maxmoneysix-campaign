@@ -10,3 +10,16 @@ assert.equal(statements[1][1][0],data.captured_at);
 data.candidates[0].platform='other';
 await assert.rejects(worker.scheduled({scheduledTime:1200000},{DB}),/Invalid/);
 assert.equal(statements.length,3);
+data.candidates[0].platform='youtube';
+const normalFetch = global.fetch;
+let attempts = 0;
+global.fetch = async url => {
+  if (url.endsWith('/ok') && ++attempts === 1) throw new Error('cold start');
+  return normalFetch(url);
+};
+await worker.scheduled({scheduledTime:1800000},{DB});
+assert.equal(attempts,2);
+assert.equal(statements[3][1][2],200);
+global.fetch = async () => new Response(null,{status:503});
+await assert.rejects(worker.scheduled({scheduledTime:2400000},{DB}), /HTTP/);
+assert.equal(statements[5][1][2],0);

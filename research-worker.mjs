@@ -1,7 +1,19 @@
 const base = 'https://maxmoneysix-campaign.onrender.com';
 async function read(path) {
-  const response = await fetch(base + path, {redirect:'error',cache:'no-store',signal:AbortSignal.timeout(45000)});
-  if (!response.ok) throw Error('HTTP ' + response.status);
+  let failure;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try { return await requestJSON(path); }
+    catch (err) {
+      failure = err;
+      console.warn("Render check failed", path, attempt, err.name, err.status || 0);
+      if (err.status >= 400 && err.status < 500 && err.status !== 408) break;
+    }
+  }
+  throw failure;
+}
+async function requestJSON(path) {
+  const response = await fetch(base + path, {redirect:'error',cache:'no-store',signal:AbortSignal.timeout(90000)});
+  if (!response.ok) throw Object.assign(Error('Render HTTP error'), {status:response.status});
   return response.json();
 }
 export default {
