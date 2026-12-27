@@ -25,7 +25,7 @@ SCOPE = " ".join([
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.force-ssl",
     "https://www.googleapis.com/auth/youtube.readonly",
-    "https://www.googleapis.com/auth/youtube.analytics.readonly",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
 ])
 LEDGER_URL = "https://mm6-ledger.maxmmoney78.workers.dev/"
 DEFAULT_REDIRECT = "https://maxmoneysix-campaign.onrender.com/youtube/callback"
