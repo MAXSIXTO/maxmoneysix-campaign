@@ -10,10 +10,10 @@ def fetch(pair):
  html=get(url.strip()).decode()
  src=re.search('og:image" content="([^"]+)',html)[1]
  open(root+'/look%d.png'%i,'wb').write(get(src))
-with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(fetch,enumerate(open('looks.txt'))))
+with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(fetch,enumerate(open('looks.txt').readlines()[:4])))
 import hashlib,json
 sources=[]
-for i,url in enumerate(open('looks.txt')):
+for i,url in enumerate(open('looks.txt').readlines()[:4]):
  path=root+'/look%d.png'%i
  sources.append(dict(product=url.strip(),sha256=hashlib.sha256(open(path,'rb').read()).hexdigest(),rights='Store mockup, private review only'))
  name=['I AM BARRIO','FAMILIA'][i//2]

@@ -1,3 +1,5 @@
+**First post is now Reina. See REINA.md. The comparison below is a later test.**
+
 # MAXMONEYSIX | Tee or hoodie?
 
 ## Short 01 · I Am Barrio vs Familia

@@ -94,7 +94,7 @@ def youtube_rows(items: list[dict], keyword: str, now: float) -> list[dict]:
         snippet = item.get("snippet") or {}
         stats = item.get("statistics") or {}
         title = (snippet.get("title") or "").strip()
-        if keyword and keyword.lower() not in title.lower():
+        if keyword and not any(term.strip() in title.lower() for term in keyword.lower().split("|")):
             continue
         try:
             published = datetime.fromisoformat(str(snippet.get("publishedAt") or "").replace("Z", "+00:00")).timestamp()
@@ -108,7 +108,7 @@ def youtube_rows(items: list[dict], keyword: str, now: float) -> list[dict]:
             "platform": "youtube",
             "source": "streetwear search", "rights": "research only",
             "video_id": item.get("id", ""),
-            "link": f"https://www.youtube.com/shorts/{item.get('id', '')}",
+            "link": f"https://www.youtube.com/watch?v={item.get('id', '')}",
             "title": title[:200],
             "author": snippet.get("channelTitle", ""),
             "views": views, "likes": likes, "comments": comments, "shares": 0,
