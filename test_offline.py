@@ -16,6 +16,7 @@ from pathlib import Path
 import campaign
 import jobs
 import tiktok
+import youtube
 import trends
 
 HERE = Path(__file__).resolve().parent
@@ -329,10 +330,68 @@ def test_tiktok_skips_and_bad_caption() -> None:
                     os.environ[key] = value
 
 
+def test_youtube_upload_and_duplicates() -> None:
+    keys = [names[0] for names in youtube.NAMES.values()]
+    old_env = {k: os.environ.get(k) for k in keys}
+    real = (youtube._d1, youtube._token, youtube.start_session, youtube.send_file)
+    rows: set[str] = set()
+
+    def fake_d1(sql: str, params: list) -> dict:
+        if sql.startswith("INSERT"):
+            new = params[0] not in rows
+            rows.add(params[0])
+            return {"meta": {"changes": int(new)}}
+        if sql.startswith("DELETE"):
+            rows.discard(params[0])
+        return {"meta": {"changes": 0}}
+
+    def fail(*args):
+        raise youtube.YouTubeError("boom")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        day = "2026-12-28"
+        link = "https://lareina.homes/products/test-product"
+        (root / f"{day}.mp4").write_bytes(b"0123")
+        (root / f"{day}.json").write_text(json.dumps({
+            "product": {"name": "Tee", "link": link},
+            "video": {"caption": f"Paid link. {link}"},
+        }), encoding="utf-8")
+        try:
+            for key in keys:
+                os.environ.pop(key, None)
+            assert youtube.upload_day(day, root, root)["skipped"] is True
+            for key in keys:
+                os.environ[key] = "x"
+            youtube._d1 = fake_d1
+            youtube._token = lambda fields: {"access_token": "a"}
+            youtube.start_session = fail
+            assert youtube.upload_day(day, root, root)["ok"] is False and not rows, "claim released"
+            youtube.start_session = lambda *a: "https://www.googleapis.com/x"
+            youtube.send_file = lambda *a: {"id": "abc", "status": {"privacyStatus": "public"}}
+            done = youtube.upload_day(day, root, root)
+            assert done["uploaded"] is True and done["url"] == "https://youtu.be/abc"
+            assert youtube.upload_day(day, root, root)["uploaded"] is False, "duplicate blocked"
+            rows.clear()
+            youtube.send_file = fail
+            assert youtube.upload_day(day, root, root)["ok"] is False and rows, "ambiguous stays locked"
+            rows.clear()
+            youtube._d1 = fail
+            assert youtube.upload_day(day, root, root)["uploaded"] is False, "no ledger, no upload"
+        finally:
+            youtube._d1, youtube._token, youtube.start_session, youtube.send_file = real
+            for key, value in old_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
 def main() -> int:
     tests = [test_default_rotation, test_explicit_actor_and_product, test_fallback_and_bad_host, test_cli_and_outputs,
              test_store_host_allowlist, test_scheduler_next_run, test_daily_job_offline,
-             test_tiktok_upload_flow, test_tiktok_chunking, test_tiktok_skips_and_bad_caption]
+             test_tiktok_upload_flow, test_tiktok_chunking, test_tiktok_skips_and_bad_caption,
+             test_youtube_upload_and_duplicates]
     for test in tests:
         test()
         print(f"PASS {test.__name__}")

@@ -47,6 +47,7 @@ from urllib.parse import parse_qs, urlparse
 
 import jobs
 import tiktok
+import youtube
 
 HERE = Path(__file__).resolve().parent
 QUEUE_DIR = HERE / "queue"
@@ -59,6 +60,7 @@ STATE_LOCK = threading.Lock()
 LAST_RUN: dict | None = None
 
 TIKTOK_STATES: dict[str, float] = {}
+YOUTUBE_STATES: dict[str, float] = {}
 OAUTH_LOCK = threading.Lock()
 MANUAL_RUN_LOCK = threading.Lock()
 TIKTOK_AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
@@ -333,6 +335,18 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_tiktok_callback(parse_qs(parsed.query))
             return
 
+        if path == "/youtube/login":
+            self.handle_youtube_login()
+            return
+
+        if path == "/youtube/callback":
+            self.handle_youtube_callback(parse_qs(parsed.query))
+            return
+
+        if path == "/youtube/status":
+            self.send_json({"settings": youtube.status(), "redirect_uri": youtube.redirect_uri()})
+            return
+
         if path == "/tiktok/status":
             self.send_json({
                 "configured": tiktok.configured(),
@@ -364,10 +378,50 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/daily":
             self.handle_daily(parse_qs(parsed.query))
             return
+        if path == "/youtube/upload":
+            day = (parse_qs(parsed.query).get("date") or [datetime.now(timezone.utc).date().isoformat()])[0]
+            result = youtube.upload_day(day)
+            self.send_json(result, 200 if result.get("ok") else 500)
+            return
         if path == "/tiktok/upload":
             self.handle_tiktok_upload(parse_qs(parsed.query))
             return
         self.send_json({"error": "not found"}, 404)
+
+    def handle_youtube_login(self) -> None:
+        if not youtube.env("client_id") or not youtube.env("client_secret"):
+            self.send_html("<p>Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in Render.</p>", 400)
+            return
+        state = secrets.token_urlsafe(32)
+        with OAUTH_LOCK:
+            now = time.monotonic()
+            for old in list(YOUTUBE_STATES):
+                if YOUTUBE_STATES[old] <= now:
+                    del YOUTUBE_STATES[old]
+            if len(YOUTUBE_STATES) >= 100:
+                self.send_json({"error": "too many pending logins"}, 429)
+                return
+            YOUTUBE_STATES[state] = now + 600
+        self.send_redirect(youtube.login_url(state))
+
+    def handle_youtube_callback(self, query: dict) -> None:
+        state = (query.get("state") or [""])[0]
+        code = (query.get("code") or [""])[0]
+        with OAUTH_LOCK:
+            expires = YOUTUBE_STATES.pop(state, 0)
+        if not state or expires <= time.monotonic() or not code:
+            self.send_html("<p>Login not completed. Open /youtube/login again.</p>", 403)
+            return
+        try:
+            token = youtube.refresh_token_from_code(code)
+        except youtube.YouTubeError as exc:
+            self.send_html("<p>" + html.escape(str(exc)) + "</p>", 400)
+            return
+        # Shown only, never stored here: uploads use the token saved in Render.
+        self.send_html(
+            "<p>Copy into Render as <b>YOUTUBE_REFRESH_TOKEN</b> (group MM6). Keep it private.</p>"
+            f"<textarea readonly rows='4' cols='60' onclick='this.select()'>{html.escape(token)}</textarea>"
+        )
 
     def handle_tiktok_login(self) -> None:
         key = os.environ.get("TIKTOK_CLIENT_KEY", "")

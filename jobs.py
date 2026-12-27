@@ -32,6 +32,7 @@ from pathlib import Path
 import campaign
 import tiktok
 import trends
+import youtube
 
 HERE = Path(__file__).resolve().parent
 STATE_DIR = HERE / "state"
@@ -145,6 +146,12 @@ def run_daily(day: date | None = None, product: str | None = None, actor: str | 
                     "date": day.isoformat(),
                     "error": str(exc) or type(exc).__name__,
                 }
+        youtube_result: dict | None = None
+        if os.environ.get("YOUTUBE_UPLOAD_ON_DAILY", "1") != "0":
+            try:
+                youtube_result = youtube.upload_day(day.isoformat())
+            except Exception as exc:
+                youtube_result = {"ok": False, "uploaded": False, "error": type(exc).__name__}
         result = {
             "ok": True,
             "date": day.isoformat(),
@@ -159,6 +166,8 @@ def run_daily(day: date | None = None, product: str | None = None, actor: str | 
         }
         if tiktok_result is not None:
             result["tiktok"] = tiktok_result
+        if youtube_result is not None:
+            result["youtube"] = youtube_result
     except Exception as exc:
         result = {
             "ok": False,
