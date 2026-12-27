@@ -39,8 +39,21 @@ def run(root=ROOT, interval=3600):
         elapsed = now - old.get("time", now)
         if old and elapsed < interval:
             return "cached"
-        previous = [row["video_id"] for row in old.get("candidates", [])][:25]
-        result = trends.scan(50, "sudadera|hoodie|agenda digital|digital planner", previous)
+        queries = {"apparel":"hoodie|sudadera|streetwear", "planner":"agenda digital|digital planner"}
+        result = {"sources":{}, "candidates":[], "keyword":" | ".join(queries.values())}
+        seen = set()
+        for lane, terms in queries.items():
+            previous = [row["video_id"] for row in old.get("candidates", [])
+                        if row.get("lane","planner")==lane][:12]
+            batch = trends.scan(50, terms, previous)
+            result["captured_at"] = batch.get("captured_at", datetime.now(timezone.utc).isoformat())
+            result["sources"][lane] = batch.get("sources",{}).get("youtube","unknown")
+            rows = [row for row in batch["candidates"] if row["video_id"] not in seen]
+            # Keep tracked IDs in the cohort and reserve space for new discoveries.
+            rows.sort(key=lambda row: row["video_id"] not in previous)
+            for row in rows[:25]:
+                result["candidates"].append(dict(row, lane=lane))
+                seen.add(row["video_id"])
         if not result["candidates"]:
             return "missing API key" if not trends.youtube_key() else "empty or failed search"
         result["time"] = now

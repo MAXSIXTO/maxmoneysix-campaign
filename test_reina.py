@@ -22,7 +22,7 @@ class ScoutTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch("trends.scan", return_value={"candidates":[row]}) as scan:
             self.assertEqual(reina_scout.run(Path(d)),"saved")
             self.assertEqual(reina_scout.run(Path(d)),"cached")
-            self.assertEqual(scan.call_count,1)
+            self.assertEqual(scan.call_count,2)
 
     def test_metrics_refresh(self):
         from unittest.mock import patch
@@ -36,3 +36,15 @@ class ScoutTests(unittest.TestCase):
             rows,error=trends.scan_youtube("hoodie",1800000000,["old"])
             self.assertIn("old",fetch.call_args.args[0])
             self.assertEqual([row["video_id"] for row in rows],["old"])
+
+    def test_lane_balance(self):
+        from unittest.mock import patch
+        import tempfile, reina_scout
+        from pathlib import Path
+        def batch(lane):
+            return dict(candidates=[dict(video_id=f"{lane}{i}",views=500,score=i) for i in range(36)])
+        with tempfile.TemporaryDirectory() as tmp, patch("trends.scan",side_effect=[batch("a"),batch("b")]):
+            reina_scout.run(Path(tmp))
+            rows=reina_scout.latest(Path(tmp))["candidates"]
+            self.assertEqual(len(rows),50)
+            self.assertEqual(sum(row["lane"]=="apparel" for row in rows),25)
