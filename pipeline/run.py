@@ -35,7 +35,8 @@ def main() -> int:
         "publish_requested": bool(args.publish),
         "candidates": [], "verified": [], "scout_log": [],
         "patterns": "", "analyze_error": None, "pending_path": None,
-        "queue": None, "publish_result": None,
+        "queue": None, "hooks": None, "publish_result": None,
+        "measure": None, "measure_error": None,
     }
 
     app = build_graph(checkpointer=make_checkpointer())
@@ -43,6 +44,7 @@ def main() -> int:
     final = app.invoke(initial, config)
 
     verified = final.get("verified") or []
+    hooks = final.get("hooks") or {}
     report = {
         "day": args.date,
         "stage": args.stage,
@@ -58,7 +60,13 @@ def main() -> int:
         "analyze_error": final.get("analyze_error"),
         "pending": final.get("pending_path"),
         "queue": final.get("queue"),
+        "hooks": {
+            "primary": (hooks.get("primary") or {}).get("text"),
+            "variants": len(hooks.get("variants") or []),
+        } if hooks else None,
         "publish": final.get("publish_result"),
+        "measure": final.get("measure"),
+        "measure_error": final.get("measure_error"),
     }
     print(json.dumps(report, indent=2, ensure_ascii=False))
     if final.get("analyze_error") and not final.get("patterns"):

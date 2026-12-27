@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TypedDict
 
-ALL_STAGES = ["scout", "verify", "analyze", "produce", "publish"]
+ALL_STAGES = ["scout", "verify", "analyze", "produce", "publish", "measure"]
 
 
 class PipelineState(TypedDict, total=False):
@@ -16,4 +16,7 @@ class PipelineState(TypedDict, total=False):
     analyze_error: str | None
     pending_path: str | None       # pattern-library/pending/<day>.json
     queue: dict | None             # produce result (queue files written)
+    hooks: dict | None             # hook factory: primary + 5 variants
     publish_result: dict | None    # youtube.upload_day result or skip reason
+    measure: dict | None           # our-channel performance (analytics report)
+    measure_error: str | None

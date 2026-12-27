@@ -6,12 +6,15 @@ source cannot kill the run. Network calls only happen in scout and publish.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
-from datetime import date, datetime, timezone
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -241,6 +244,7 @@ def produce(state: dict) -> dict:
     if not wants(state, "produce"):
         return {}
     import campaign
+    from . import hooks as hook_factory
     day = date.fromisoformat(state.get("day") or date.today().isoformat())
     payload = campaign.build_day(day, None, None)
     top = (state.get("verified") or [None])[0]
@@ -250,18 +254,33 @@ def produce(state: dict) -> dict:
             "is_template", "matches_format",
         )}
     patterns = state.get("patterns") or ""
+    batch = hook_factory.build_hooks(
+        product=str(payload["product"].get("name") or "MAXMONEYSIX"),
+        actor=str(payload["actor"].get("name") or "Maximo"),
+        trend_title=str((top or {}).get("title") or ""),
+        trend_views=int((top or {}).get("views") or 0),
+        patterns=patterns,
+    )
+    payload["hooks"] = {"primary": batch[0], "variants": batch}
     if patterns:
         payload["reina_patterns"] = patterns[:4000]
         payload["reina_pending"] = state.get("pending_path")
     campaign.write_day(payload, campaign.OUT_DIR)
+    hook_factory.append_ledger(day.isoformat(), batch)
     md_path = campaign.OUT_DIR / f"{day.isoformat()}.md"
-    if patterns and md_path.exists():
+    if md_path.exists():
         markdown = md_path.read_text(encoding="utf-8")
-        if "REINA pattern grounding" not in markdown:
-            md_path.write_text(
-                markdown + "\n\n## REINA pattern grounding\n\n" + patterns[:4000] + "\n",
-                encoding="utf-8",
-            )
+        additions = []
+        if patterns and "REINA pattern grounding" not in markdown:
+            additions.append("## REINA pattern grounding\n\n" + patterns[:4000])
+        if "Hook factory" not in markdown:
+            lines = [f"{i}. [{h['hook_id']}] ({'+'.join(h['frameworks'])}) {h['text']}"
+                     for i, h in enumerate(batch, 1)]
+            additions.append("## Hook factory\n\nPrimary: " + batch[0]["text"]
+                             + "\n\n" + "\n".join(lines))
+        if additions:
+            md_path.write_text(markdown + "\n\n" + "\n\n".join(additions) + "\n",
+                               encoding="utf-8")
     return {"queue": {
         "ok": True,
         "date": day.isoformat(),
@@ -270,7 +289,7 @@ def produce(state: dict) -> dict:
         "trend": payload.get("trend"),
         "md": str(md_path),
         "patterns_attached": bool(patterns),
-    }}
+    }, "hooks": {"primary": batch[0], "variants": batch}}
 
 
 # ---------------------------------------------------------------- publish
@@ -286,9 +305,116 @@ def publish(state: dict) -> dict:
     import youtube
     day = state.get("day") or date.today().isoformat()
     try:
-        return {"publish_result": youtube.upload_day(day)}
+        result = youtube.upload_day(day)
     except Exception as exc:
-        return {"publish_result": {
+        result = {
             "ok": False, "uploaded": False, "date": day,
             "error": f"{type(exc).__name__}: {exc}",
-        }}
+        }
+    if result.get("uploaded") and result.get("url"):
+        record_publication(day, result)
+    return {"publish_result": result}
+
+
+def record_publication(day: str, result: dict, path: Path | None = None) -> None:
+    """Remember published videos locally so the measure stage can find them."""
+    store = path or (ROOT / "trends" / "published.json")
+    store.parent.mkdir(parents=True, exist_ok=True)
+    rows: list[dict] = []
+    if store.exists():
+        try:
+            rows = json.loads(store.read_text(encoding="utf-8"))
+        except ValueError:
+            rows = []
+    rows = [r for r in rows if r.get("day") != day]
+    rows.append({
+        "day": day,
+        "video_id": (result.get("url") or "").rstrip("/").split("/")[-1],
+        "url": result.get("url"),
+        "privacy": result.get("privacy"),
+        "published_at": now_iso(),
+    })
+    store.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n",
+                     encoding="utf-8")
+
+
+def _yt_ready() -> bool:
+    import youtube
+    if all(youtube.status().values()):
+        return True
+    if os.environ.get("MM6_AUTO_CREDS", "1") == "0":
+        return False
+    from .credenv import load_render_env
+    return load_render_env()
+
+
+def measure(state: dict) -> dict:
+    """Pull our own channel's per-video performance and score the hook ledger.
+
+    The D1 ledger is write-only (SELECT is rejected by design), so the
+    Analytics report itself is the source of truth for which videos exist;
+    local trends/published.json only supplies day->video joins for hooks.
+    """
+    if not wants(state, "measure"):
+        return {}
+    if not _yt_ready():
+        return {"measure": {"skipped": True,
+                            "reason": "YouTube env incomplete (no creds, auto-load off/failed)"}}
+    import youtube
+    published_path = ROOT / "trends" / "published.json"
+    rows: list[dict] = []
+    if published_path.exists():
+        try:
+            rows = json.loads(published_path.read_text(encoding="utf-8"))
+        except ValueError:
+            rows = []
+    try:
+        access = youtube._token({"grant_type": "refresh_token",
+                                 "refresh_token": youtube.env("refresh_token")}).get("access_token")
+        if not access:
+            raise youtube.YouTubeError("no access token")
+        start = (date.today() - timedelta(days=365)).isoformat()
+        end = date.today().isoformat()
+        metrics = "views,averageViewDuration,averageViewPercentage,estimatedMinutesWatched"
+        query = urlencode({
+            "ids": "channel==MINE", "startDate": start, "endDate": end,
+            "metrics": metrics, "dimensions": "video", "sort": "-views",
+            "maxResults": 200,
+        })
+        request = urllib.request.Request(
+            "https://youtubeanalytics.googleapis.com/v2/reports?" + query,
+            headers={"Authorization": "Bearer " + access},
+        )
+        report = youtube._send(request, "YouTube analytics")[0]
+    except Exception as exc:
+        return {"measure": {"skipped": False, "ok": False},
+                "measure_error": f"{type(exc).__name__}: {exc}"}
+    measured = []
+    for row in report.get("rows") or []:
+        if not row or len(row) < 5:
+            continue
+        measured.append({
+            "video_id": str(row[0]),
+            "views": int(row[1] or 0),
+            "avg_view_duration_s": float(row[2] or 0),
+            "avg_view_pct": float(row[3] or 0),
+            "minutes_watched": float(row[4] or 0),
+            "measured_at": now_iso(),
+        })
+    from .hooks import attach_measurement
+    by_video = {m["video_id"]: m for m in measured}
+    hooks_joined = 0
+    for entry in rows:
+        vid = entry.get("video_id")
+        perf = by_video.get(vid)
+        if entry.get("day") and vid and perf:
+            hooks_joined += attach_measurement(entry["day"], vid, perf)
+    store = ROOT / "trends" / "our_performance.json"
+    store.write_text(json.dumps(measured, indent=2, ensure_ascii=False) + "\n",
+                     encoding="utf-8")
+    return {"measure": {
+        "ok": True, "videos": len(measured), "window": [start, end],
+        "hooks_joined": hooks_joined,
+        "top": sorted(measured, key=lambda m: m["views"], reverse=True)[:3],
+        "store": str(store),
+    }}

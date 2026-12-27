@@ -17,7 +17,7 @@ It has no Amazon links and no Gear Verdict links.
 | `queue/` | Generated daily queue files |
 | `videos/` | The day's finished video, named `YYYY-MM-DD.mp4` |
 | `test_offline.py` | Offline checks. No secrets, no network |
-| `pipeline/` | LangGraph pipeline: scout -> verify -> analyze -> produce -> publish (local only, not on Render) |
+| `pipeline/` | LangGraph pipeline: scout -> verify -> analyze -> produce -> publish -> measure (local only, not on Render) |
 | `pattern-library/` | REINA video pattern library (graphify graph + raw analysis reports) |
 | `test_pipeline.py` | Offline checks for the pipeline package. No secrets, no network |
 | `Dockerfile` and `render.yaml` | Render setup |
@@ -37,23 +37,33 @@ default actor is Maximo. Pass `--product` and `--actor` to pick exact ids from
 ## Run the pipeline
 
 The LangGraph pipeline researches, ranks and queues a day, then optionally
-uploads. Local only — needs `python -m pip install -r pipeline/requirements.txt`
-plus `graphify install --platform claude` (one time). Never runs on Render.
+uploads and measures. Local only — needs
+`python -m pip install -r pipeline/requirements.txt` plus
+`graphify install --platform claude` (one time). Never runs on Render.
 
 ```sh
-python3 -m pipeline.run                    # research pass, no upload
-python3 -m pipeline.run --stage scout      # one stage
+python3 -m pipeline.run                    # full pass, no upload
+python3 -m pipeline.run --stage scout      # one stage (scout|verify|analyze|produce|publish|measure)
 python3 -m pipeline.run --date 2026-12-27  # pin the queue date
-python3 -m pipeline.run --publish          # research pass + YouTube upload
+python3 -m pipeline.run --publish          # full pass + YouTube upload
+python3 -m pipeline.run --stage measure    # just our channel's performance
 python3 test_pipeline.py                   # offline checks
 ```
 
 Nodes: `scout` (YouTube API lane + Playwright search lane), `verify` (dedupe,
 positive-growth-first ranking), `analyze` (graphify pattern query, writes
 `pattern-library/pending/<date>.json`), `produce` (queue files + REINA pattern
-section), `publish` (skipped unless `--publish`; uploads are private when
-`MM6_UPLOAD_PRIVACY=private`). Secrets come from the environment and are never
-logged.
+section + five hook variants covering all six psychology frameworks, appended
+to `trends/hooks.jsonl`), `publish` (skipped unless `--publish`; uploads are
+private when `MM6_UPLOAD_PRIVACY=private`), `measure` (YouTube Analytics for
+every video on our channel into `trends/our_performance.json`, stamps the hook
+ledger with views + avg view %).
+
+Secrets come from the environment and are never logged. When
+`RENDER_API_KEY` is set, the measure/publish stages pull the missing YouTube
+env vars from Render into the process in-memory only (never printed, never
+written). The Cloudflare ledger is write-only by design — SELECT is rejected —
+so local `trends/published.json` supplies day-to-video joins.
 
 ## Run the server
 

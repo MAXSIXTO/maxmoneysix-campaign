@@ -78,8 +78,70 @@ def test_wants_and_state():
     assert wants({"stages": ["scout"]}, "scout") is True
     assert wants({"stages": ["scout"]}, "publish") is False
     assert "stages" in PipelineState.__annotations__
-    assert set(ALL_STAGES) == {"scout", "verify", "analyze", "produce", "publish"}
+    assert set(ALL_STAGES) == {"scout", "verify", "analyze", "produce", "publish", "measure"}
     print("PASS test_wants_and_state")
+
+
+def test_build_hooks():
+    from pipeline.hooks import FRAMEWORKS, build_hooks
+    batch = build_hooks("Mexican Pride Crown Tee", "Maximo",
+                        trend_title="Instagram brands", trend_views=519283,
+                        patterns="cold open curiosity hook and delayed-payoff reveal")
+    assert len(batch) == 5, "one hook per framework family"
+    covered = {fw for h in batch for fw in h["frameworks"]}
+    assert set(FRAMEWORKS) <= covered, f"all six frameworks must appear: {covered}"
+    scores = [h["score"] for h in batch]
+    assert scores == sorted(scores, reverse=True), "ranked by score"
+    texts = " ".join(h["text"] for h in batch)
+    assert "Mexican Pride Crown Tee" in texts and "Maximo" in texts
+    assert all(h["text"] and len(h["text"]) <= 220 for h in batch)
+    bare = build_hooks("Tee", "Maximo")
+    assert max(h["score"] for h in batch) >= max(h["score"] for h in bare), \
+        "pattern grounding raises the top score"
+    print("PASS test_build_hooks")
+
+
+def test_hook_ledger_roundtrip():
+    import tempfile
+    from pipeline.hooks import append_ledger, attach_measurement, build_hooks, read_ledger
+    batch = build_hooks("Tee", "Maximo")
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = Path(tmp) / "hooks.jsonl"
+        append_ledger("2026-12-27", batch, path=ledger)
+        append_ledger("2026-12-28", batch[:2], path=ledger)
+        rows = read_ledger(ledger)
+        assert len(rows) == 7
+        updated = attach_measurement(
+            "2026-12-27", "vid123",
+            {"views": 100, "avg_view_pct": 61.5}, path=ledger)
+        assert updated == 5, "only that day's unmeasured rows"
+        rows = read_ledger(ledger)
+        day27 = [r for r in rows if r["day"] == "2026-12-27"]
+        assert all(r["video_id"] == "vid123" and r["measured"]["views"] == 100
+                   for r in day27)
+        day28 = [r for r in rows if r["day"] == "2026-12-28"]
+        assert all(r["measured"] is None for r in day28)
+    print("PASS test_hook_ledger_roundtrip")
+
+
+def test_measure_gate():
+    import os as _os
+    from pipeline.nodes import measure
+    assert measure({"stages": ["scout"]}) == {}, "stage not requested stays untouched"
+    saved = {k: _os.environ.pop(k, None) for k in
+             ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN",
+              "LEDGER_SECRET", "RENDER_API_KEY")}
+    _os.environ["MM6_AUTO_CREDS"] = "0"
+    try:
+        result = measure({"stages": ["measure"]})
+        assert result["measure"]["skipped"] is True
+        assert "env incomplete" in result["measure"]["reason"]
+    finally:
+        _os.environ.pop("MM6_AUTO_CREDS", None)
+        for key, value in saved.items():
+            if value is not None:
+                _os.environ[key] = value
+    print("PASS test_measure_gate")
 
 
 def test_graph_compiles():
@@ -111,6 +173,9 @@ if __name__ == "__main__":
     test_extract_youtube_videos()
     test_rank_candidates()
     test_wants_and_state()
+    test_build_hooks()
+    test_hook_ledger_roundtrip()
     test_graph_compiles()
     test_publish_gate()
+    test_measure_gate()
     print("All pipeline checks passed.")
