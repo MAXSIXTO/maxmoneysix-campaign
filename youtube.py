@@ -20,7 +20,12 @@ import media  # shared video lookup and caption/store-link checks
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
-SCOPE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl"
+SCOPE = " ".join([
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/youtube.analytics.readonly",
+])
 LEDGER_URL = "https://mm6-ledger.maxmmoney78.workers.dev/"
 DEFAULT_REDIRECT = "https://maxmoneysix-campaign.onrender.com/youtube/callback"
 
