@@ -23,3 +23,16 @@ class ScoutTests(unittest.TestCase):
             self.assertEqual(reina_scout.run(Path(d)),"saved")
             self.assertEqual(reina_scout.run(Path(d)),"cached")
             self.assertEqual(scan.call_count,1)
+
+    def test_metrics_refresh(self):
+        from unittest.mock import patch
+        def item(key,title,length):
+            return dict(id=key, snippet=dict(title=title),contentDetails=dict(duration=length),
+                        statistics=dict(viewCount="125"),status=dict(privacyStatus="public"))
+        data = [item("old","Hoodie outfit","PT28S"),item("new","Minecraft hoodie","PT12S"),
+                item("long","Hoodie outfit","PT3M1S")]
+        with patch("trends.youtube_key",return_value="mock"), patch("trends.fetch_json",side_effect=[
+                {"items":[{"id":{"videoId":"new"}}]}, {"items":data}]) as fetch:
+            rows,error=trends.scan_youtube("hoodie",1800000000,["old"])
+            self.assertIn("old",fetch.call_args.args[0])
+            self.assertEqual([row["video_id"] for row in rows],["old"])

@@ -19,3 +19,6 @@ Run python reina_scout.py with the existing YouTube API key. Repeat after at lea
 
 ## Current phase • research only
 The ad above is deferred. Default MM6_MODE=scout disables POSTs and replaces campaign scheduling with one six-hour research thread. Never opt into campaign mode while acquiring a source. Check /schedule and /trends/latest. Use one process and set MM6_SCOUT_DIR to a private persistent directory. Do not run overlapping CLI scans. Local free Render files cannot guarantee persistence. Verify retention and quota before deployment.
+
+## Scheduled research
+mm6-research runs research-worker.mjs every ten minutes on Cloudflare. It checks Render /ok and copies new research snapshots from /trends/latest to mm6-publishing.mm6_scans. mm6_health holds ping results. Retain snapshots for up to 30 days. No public Worker route is needed. D1 is an archive. Render starts a fresh local baseline after loss of its ephemeral filesystem. Use D1 for comparisons across restarts. Check for duplicate pings if GitHub Actions billing is restored. Remove only this Worker's schedule to pause health collection.

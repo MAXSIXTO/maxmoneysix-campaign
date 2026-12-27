@@ -39,7 +39,8 @@ def run(root=ROOT, interval=3600):
         elapsed = now - old.get("time", now)
         if old and elapsed < interval:
             return "cached"
-        result = trends.scan(25, "sudadera|hoodie|agenda digital")
+        previous = [row["video_id"] for row in old.get("candidates", [])][:25]
+        result = trends.scan(50, "sudadera|hoodie|agenda digital|digital planner", previous)
         if not result["candidates"]:
             return "missing API key" if not trends.youtube_key() else "empty or failed search"
         result["time"] = now

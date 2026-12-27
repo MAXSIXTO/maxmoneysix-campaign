@@ -1,0 +1,12 @@
+import worker from './research-worker.mjs';
+import assert from 'node:assert/strict';
+const statements=[];
+const DB={prepare(sql){return {bind(...args){return {async run(){statements.push([sql,args])}}}}}};
+const data={captured_at:new Date().toISOString(),candidates:[{platform:'youtube',video_id:'abcdefghijk'}]};
+global.fetch=async url=>Response.json(url.endsWith('/ok')?{ok:true}:url.endsWith('/schedule')?{scheduler:{mode:'research_only'}}:data);
+await worker.scheduled({scheduledTime:600000},{DB});
+assert.equal(statements[0][1][2],200);
+assert.equal(statements[1][1][0],data.captured_at);
+data.candidates[0].platform='other';
+await assert.rejects(worker.scheduled({scheduledTime:1200000},{DB}),/Invalid/);
+assert.equal(statements.length,3);

@@ -132,7 +132,7 @@ def run_daily(day: date | None = None, product: str | None = None, actor: str | 
             payload["trend"] = trend
         campaign.write_day(payload, campaign.OUT_DIR)
         youtube_result: dict | None = None
-        if os.environ.get("YOUTUBE_UPLOAD_ON_DAILY", "1") != "0":
+        if os.environ.get("YOUTUBE_UPLOAD_ON_DAILY", "0") != "0":
             try:
                 youtube_result = youtube.upload_day(day.isoformat())
             except Exception as exc:

@@ -3,11 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import os
 import sys
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -70,22 +71,34 @@ def fetch_json(url: str, timeout: int = 15) -> dict:
         return json.loads(resp.read().decode("utf-8", "replace"))
 
 
-def scan_youtube(keyword: str, now: float) -> tuple[list[dict], str]:
+def scan_youtube(keyword: str, now: float, previous=()) -> tuple[list[dict], str]:
     key = youtube_key()
     if not key:
         return [], "skipped: YOUTUBE_API_KEY not set"
     try:
         query = urllib.parse.urlencode(dict(part="snippet", type="video", regionCode="US",
-            videoDuration="short", q=keyword or "streetwear hoodie|graphic tee", maxResults=25, key=key))
+            videoDuration="short", publishedAfter=(datetime.fromtimestamp(now,timezone.utc)-timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            q=keyword or "streetwear hoodie|graphic tee", maxResults=25, key=key))
         hits = fetch_json("https://www.googleapis.com/youtube/v3/search?" + query)
-        ids = ",".join(hit["id"]["videoId"] for hit in hits.get("items", []))
+        found = [hit["id"]["videoId"] for hit in hits.get("items", [])]
+        ids = ",".join(dict.fromkeys(found + list(previous)[:25]))
         if not ids:
             return [], ""
-        query = urllib.parse.urlencode(dict(part="snippet,statistics", id=ids, key=key))
+        query = urllib.parse.urlencode(dict(part="snippet,statistics,contentDetails,status", id=ids, key=key))
         payload = fetch_json(YT_URL + "?" + query)
     except Exception as exc:
         return [], type(exc).__name__
-    return youtube_rows(payload.get("items") or [], keyword, now), ""
+    items = []
+    for item in payload.get("items", []):
+        duration = item.get("contentDetails",{}).get("duration","")
+        match = re.fullmatch(r"PT(?:(\d+)M)?(?:(\d+)S)?",duration)
+        if not match or item.get("status",{}).get("privacyStatus") != "public":
+            continue
+        seconds = 60*int(match[1] or 0)+int(match[2] or 0)
+        if 0 < seconds <= 180 and "viewCount" in item.get("statistics",{}):
+            item["seconds"] = seconds
+            items.append(item)
+    return youtube_rows(items, keyword, now), ""
 
 
 def youtube_rows(items: list[dict], keyword: str, now: float) -> list[dict]:
@@ -94,6 +107,8 @@ def youtube_rows(items: list[dict], keyword: str, now: float) -> list[dict]:
         snippet = item.get("snippet") or {}
         stats = item.get("statistics") or {}
         title = (snippet.get("title") or "").strip()
+        if re.search(r"\b(gaming|minecraft|roblox|fortnite|brawl stars|official trailer|official music video|gameplay)\b", title, re.I):
+            continue
         if keyword and not any(term.strip() in title.lower() for term in keyword.lower().split("|")):
             continue
         try:
@@ -109,7 +124,9 @@ def youtube_rows(items: list[dict], keyword: str, now: float) -> list[dict]:
             "source": "streetwear search", "rights": "research only",
             "video_id": item.get("id", ""),
             "link": f"https://www.youtube.com/watch?v={item.get('id', '')}",
-            "title": title[:200],
+            "title": title[:200], "duration_seconds": item.get("seconds"),
+            "published_at": snippet.get("publishedAt"), "short_verified": False,
+            "channel_id": snippet.get("channelId"),
             "author": snippet.get("channelTitle", ""),
             "views": views, "likes": likes, "comments": comments, "shares": 0,
             "followers": 0, **m,
@@ -136,13 +153,13 @@ def rank(rows: list[dict]) -> list[dict]:
     return rows
 
 
-def scan(limit: int = 20, keyword: str = "") -> dict:
+def scan(limit: int = 20, keyword: str = "", previous=()) -> dict:
     now = datetime.now(timezone.utc).timestamp()
     captured = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     sources: dict[str, str] = {}
     rows: list[dict] = []
 
-    yt_rows, yt_err = scan_youtube(keyword, now)
+    yt_rows, yt_err = scan_youtube(keyword, now, previous)
     sources["youtube"] = yt_err or "ok"
     rows += yt_rows
 

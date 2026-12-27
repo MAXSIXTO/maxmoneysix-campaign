@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 import os
+from unittest.mock import patch
 import subprocess
 import sys
 import tempfile
@@ -131,6 +132,7 @@ def test_scheduler_next_run() -> None:
     assert next_day == datetime(2026, 12, 26, 6, 0, tzinfo=timezone.utc), next_day
 
 
+@patch.dict(os.environ, {"YOUTUBE_UPLOAD_ON_DAILY": "1"})
 def test_daily_job_offline() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
