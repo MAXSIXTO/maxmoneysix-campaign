@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-COPY reina_scout.py campaign.py server.py trends.py jobs.py media.py looks.txt youtube.py actors.json test_offline.py ./
+COPY reina_scout.py campaign.py pack.py server.py trends.py jobs.py media.py looks.txt youtube.py actors.json test_offline.py ./
 COPY products*.json ./
 COPY videos/ ./videos/
 RUN mkdir -p queue trends
