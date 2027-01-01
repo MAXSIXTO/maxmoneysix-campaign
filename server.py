@@ -10,8 +10,13 @@ Endpoints:
   GET /latest.md          latest queue markdown
   GET /dates              list of available queue dates
   GET /queue/YYYY-MM-DD.json or .md
-  GET /pack/latest.json   latest high-volume pack (also .md and .csv)
-  GET /pack/YYYY-MM-DD.json, .md or .csv
+  GET /pack               hand-posting HTML page for today's 120-slot pack
+  GET /pack/YYYY-MM-DD    hand-posting HTML page for one day
+  GET /pack/latest.md     latest high-volume pack (also .json and .csv)
+  GET /pack/latest-x.csv  X posts CSV only (120 rows)
+  GET /pack/latest-pinterest.csv  Pinterest pins CSV only (120 rows)
+  GET /pack/latest-video.csv      video scripts and captions CSV only (120 rows)
+  GET /pack/YYYY-MM-DD.md, .json, .csv, -x.csv, -pinterest.csv, -video.csv
   GET /products           products.json
   GET /actors             actors.json
   GET /status             last /run result
@@ -49,6 +54,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import jobs
+import manual
+import pack
+import presend
 import youtube
 import reina_scout
 SCOUT_ONLY = os.getenv("MM6_MODE","scout") != "campaign"
@@ -58,8 +66,12 @@ QUEUE_DIR = HERE / "queue"
 TRENDS_DIR = HERE / "trends"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.(md|json)$")
-PACK_NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.(md|json|csv)$")
-PACK_TYPES = {"json": "application/json; charset=utf-8", "md": "text/markdown; charset=utf-8", "csv": "text/csv; charset=utf-8"}
+PACK_FILES = {
+    "md": ("{day}.pack.md", "text/markdown; charset=utf-8"),
+    "json": ("{day}.pack.json", "application/json; charset=utf-8"),
+    "csv": ("{day}.pack.csv", "text/csv; charset=utf-8"),
+}
+PACK_BUILD_LOCK = threading.Lock()
 ID_RE = re.compile(r"^[a-z0-9-]+$")
 
 STATE_LOCK = threading.Lock()
@@ -97,6 +109,53 @@ def queue_dates() -> list[str]:
 def latest_date() -> str | None:
     dates = queue_dates()
     return dates[0] if dates else None
+
+
+def latest_pack_day() -> str | None:
+    if not QUEUE_DIR.exists():
+        return None
+    dates = {p.name[:10] for p in QUEUE_DIR.glob("*.pack.json") if DATE_RE.match(p.name[:10])}
+    return max(dates) if dates else None
+
+
+def ensure_pack(day: str) -> bool:
+    """Build and write the day's pack if it is missing. No scan, no network."""
+    path = QUEUE_DIR / f"{day}.pack.json"
+    if path.is_file():
+        return True
+    with PACK_BUILD_LOCK:
+        if path.is_file():
+            return True
+        try:
+            payload = pack.build_pack(date.fromisoformat(day))
+            pack.write_pack(payload, QUEUE_DIR)
+        except Exception:
+            return False
+    return path.is_file()
+
+
+def resolve_pack_day(day: str | None = None) -> str | None:
+    """Return a day that has a pack JSON. Builds today's pack on demand."""
+    today = date.today().isoformat()
+    explicit = day is not None
+    target = day or today
+    if not DATE_RE.match(target):
+        return None
+    if not (QUEUE_DIR / f"{target}.pack.json").is_file() and target == today and not SCOUT_ONLY:
+        ensure_pack(target)
+    if (QUEUE_DIR / f"{target}.pack.json").is_file():
+        return target
+    if not explicit:
+        return latest_pack_day()
+    return None
+
+
+def pack_file(day: str, kind: str) -> tuple[Path, str] | None:
+    entry = PACK_FILES.get(kind)
+    if not entry:
+        return None
+    template, ctype = entry
+    return QUEUE_DIR / template.format(day=day), ctype
 
 
 def latest_trends() -> bytes | None:
@@ -278,8 +337,12 @@ class Handler(BaseHTTPRequestHandler):
                 + banner
                 + (
                     f"<p>Latest queue: <b>{html.escape(day)}</b> "
-                    f"<a href='/latest.md'>markdown</a> · <a href='/latest.json'>JSON</a> · "
-                    f"<a href='/pack/latest.md'>daily pack</a> · <a href='/pack/latest.csv'>pack CSV</a> · "
+                    f"<a href='/latest.md'>markdown</a> · <a href='/latest.json'>JSON</a></p>"
+                    f"<p><a href='/pack'><b>Open the manual post pack (120 slots)</b></a> · "
+                    f"<a href='/pack/latest.md'>full pack</a> · "
+                    f"<a href='/pack/latest-x.csv'>X CSV</a> · "
+                    f"<a href='/pack/latest-pinterest.csv'>Pinterest CSV</a> · "
+                    f"<a href='/pack/latest-video.csv'>video scripts CSV</a> · "
                     f"<a href='/dates'>all dates</a> · <a href='/products'>products</a> · "
                     f"<a href='/actors'>actors</a> · <a href='/status'>run status</a></p>"
                     if day
@@ -315,28 +378,56 @@ class Handler(BaseHTTPRequestHandler):
             self.send_bytes(raw, ctype)
             return
 
+        if path in ("/pack", "/pack/latest"):
+            self.handle_pack_page(None)
+            return
+
         if path.startswith("/pack/"):
             rest = path[len("/pack/"):]
-            day = latest_date()
+            if DATE_RE.match(rest):
+                self.handle_pack_page(rest)
+                return
+            day_text: str | None = None
             if rest.startswith("latest."):
-                ext = rest[len("latest."):]
-                name = f"{day}.pack.{ext}" if day and ext in PACK_TYPES else ""
-            elif PACK_NAME_RE.match(rest):
-                stem, ext = rest.rsplit(".", 1)
-                name = f"{stem}.pack.{ext}"
+                kind = rest[len("latest."):]
+            elif rest.startswith("latest-"):
+                kind = rest[len("latest-"):]
             else:
-                name = ""
-            if not name:
+                match = re.match(r"^(\d{4}-\d{2}-\d{2})(?:-(x\.csv|pinterest\.csv|video\.csv)|\.(md|json|csv))$", rest)
+                if match:
+                    day_text = match.group(1)
+                    kind = match.group(2) or match.group(3)
+                else:
+                    kind = ""
+            if kind not in PACK_FILES and kind not in manual.SPLIT_FIELDS:
                 self.send_json({"error": "pack file not found"}, 404)
                 return
+            day = resolve_pack_day(day_text)
+            if not day:
+                self.send_json({"error": "pack file not found"}, 404)
+                return
+            if kind in manual.SPLIT_FIELDS:
+                try:
+                    payload = json.loads((QUEUE_DIR / f"{day}.pack.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    self.send_json({"error": "pack file not found"}, 404)
+                    return
+                text = manual.split_csv(payload, kind)
+                self.send_bytes(text.encode("utf-8"), "text/csv; charset=utf-8")
+                return
+            entry = pack_file(day, kind)
+            if not entry:
+                self.send_json({"error": "pack file not found"}, 404)
+                return
+            path_obj, ctype = entry
             try:
-                raw = (QUEUE_DIR / name).read_bytes()
+                raw = path_obj.read_bytes()
             except OSError:
                 raw = None
             if raw is None:
                 self.send_json({"error": "pack file not found"}, 404)
                 return
-            self.send_bytes(raw, PACK_TYPES[name.rsplit(".", 1)[1]])
+            self.send_bytes(raw, ctype)
             return
 
         if path == "/run":
@@ -413,6 +504,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(result, 200 if result.get("ok") else 500)
             return
         self.send_json({"error": "not found"}, 404)
+
+    def handle_pack_page(self, day_text: str | None) -> None:
+        day = resolve_pack_day(day_text)
+        if not day:
+            self.send_html("<p>No daily pack is available yet. Try again in a moment.</p>", 404)
+            return
+        try:
+            raw = (QUEUE_DIR / f"{day}.pack.json").read_text(encoding="utf-8")
+            payload = json.loads(raw)
+        except (OSError, ValueError):
+            self.send_html("<p>The daily pack file is not readable.</p>", 500)
+            return
+        gate = presend.check_pack(payload)
+        self.send_html(manual.render_pack_page(payload, gate, day))
 
     def handle_youtube_login(self) -> None:
         if not youtube.env("client_id") or not youtube.env("client_secret"):
