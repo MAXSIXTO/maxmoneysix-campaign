@@ -3,8 +3,8 @@
 
 Standard library only. One daily job does two things:
   1. Scan for the top viral videos (trends.scan) and write trends/YYYY-MM-DD.json.
-  2. Build the day's queue (campaign.build_day) and attach the top trend format.
-     Writes queue/YYYY-MM-DD.json and queue/YYYY-MM-DD.md.
+  2. Build the day's queue (campaign.build_day) and the day's high-volume pack
+     (pack.build_pack). Writes queue/YYYY-MM-DD.* and queue/YYYY-MM-DD.pack.*.
 
 The scheduler thread runs the job once a day at RUN_HOUR_UTC:RUN_MINUTE_UTC
 (default 06:00 UTC). If today has no queue yet when the server starts, the job
@@ -15,6 +15,7 @@ Env vars:
   RUN_HOUR_UTC         0-23, default 6
   RUN_MINUTE_UTC       0-59, default 0
   SCHEDULER_ON_START   1 (default) or 0
+  MM6_PACK_SLOTS       slots per day in the pack, default 12, max 48
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import campaign
+import pack
 import trends
 import youtube
 
@@ -131,6 +133,19 @@ def run_daily(day: date | None = None, product: str | None = None, actor: str | 
         if trend:
             payload["trend"] = trend
         campaign.write_day(payload, campaign.OUT_DIR)
+        pack_result: dict | None = None
+        try:
+            pack_payload = pack.build_pack(day, product=product, actor=actor)
+            pack_files = pack.write_pack(pack_payload, campaign.OUT_DIR)
+            pack_result = {
+                "ok": True,
+                "slots": pack_payload["slots"],
+                "first_part": pack_payload["items"][0]["part"],
+                "last_part": pack_payload["items"][-1]["part"],
+                "files": {key: path.name for key, path in pack_files.items()},
+            }
+        except Exception as exc:
+            pack_result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         youtube_result: dict | None = None
         if os.environ.get("YOUTUBE_UPLOAD_ON_DAILY", "0") != "0":
             try:
@@ -148,6 +163,7 @@ def run_daily(day: date | None = None, product: str | None = None, actor: str | 
             "warnings": payload.get("warnings", []),
             "trend": trend,
             "sources": (scan_payload or {}).get("sources", {}),
+            "pack": pack_result,
         }
         if youtube_result is not None:
             result["youtube"] = youtube_result
