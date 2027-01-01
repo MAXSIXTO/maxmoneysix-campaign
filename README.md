@@ -11,10 +11,11 @@ It has no Amazon links and no Gear Verdict links.
 | Path | What it is |
 |---|---|
 | `campaign.py` | Builds one day's X post, Pinterest pin, short-video script, motion shot list and video prompt |
+| `pack.py` | Builds the day's high-volume PROHIBIDO pack: many slots, each with an X post, a Pinterest pin and a short-video script |
 | `products.json` | Previously catalogued MAXMONEYSIX apparel products pulled from `lareina.homes` (links and photos) |
 | `actors.json` | Maximo and La Patrona looks and approved photos |
 | `server.py` | Small HTTP server for Render |
-| `queue/` | Generated daily queue files |
+| `queue/` | Generated daily queue and pack files |
 | `videos/` | The day's finished video, named `YYYY-MM-DD.mp4` |
 | `test_offline.py` | Offline checks. No secrets, no network |
 | `pipeline/` | LangGraph pipeline: scout -> verify -> analyze -> produce -> publish -> measure (local only, not on Render) |
@@ -27,12 +28,23 @@ It has no Amazon links and no Gear Verdict links.
 ```sh
 python3 campaign.py --date 2026-12-24
 python3 campaign.py --date 2026-12-24 --product stay-blessed-tee --actor la-patrona
+python3 pack.py --date 2027-01-02 --slots 12
 python3 test_offline.py
 ```
 
 By default one product is picked per day, so each video shows one shirt. The
 default actor is Maximo. Pass `--product` and `--actor` to pick exact ids from
 `products.json` and `actors.json` (for example `--actor la-patrona`).
+
+## The daily pack
+
+The daily job also writes a high-volume pack: `queue/YYYY-MM-DD.pack.json`,
+`.md` and `.csv`. Each of the `MM6_PACK_SLOTS` slots (default 12, max 48)
+carries an X post, a Pinterest pin and an 18-30 second short-video script in
+the PROHIBIDO format (Forbidden Narco Romance). Slots are spaced evenly across
+the UTC day and use one continuous series part number. The CSV has one row per
+post and is ready for a bulk scheduler. Set `MM6_PACK_SLOTS` in Render to
+change the daily volume.
 
 ## Run the pipeline
 
@@ -85,6 +97,8 @@ Endpoints:
 - `GET /queue/YYYY-MM-DD.md` or `.json` - one day's queue
 - `GET /products` and `GET /actors` - current source data
 - `GET /status` - last `/run` result
+- `GET /pack/latest.json`, `.md`, `.csv` - the day's high-volume pack
+- `GET /pack/YYYY-MM-DD.json`, `.md`, `.csv` - one day's pack
 - `POST /run` - build today's queue (`?date=`, `?product=`, `?actor=` optional)
 
 A failed run returns HTTP 500 with a clear error. The page shows a red error
@@ -93,8 +107,8 @@ banner and keeps serving the last good queue.
 ## 24/7 mode
 
 The server runs a scheduler thread. Once per UTC day (default 06:00 UTC) it
-runs the daily job: scan trends, then build the queue with the top trend
-attached. If today has no queue when the server starts, it runs on start.
+runs the daily job: scan trends, build the queue, then build the daily pack.
+If today has no queue when the server starts, it runs on start.
 
 Env vars:
 
@@ -104,6 +118,7 @@ Env vars:
 | `RUN_HOUR_UTC` / `RUN_MINUTE_UTC` | Daily run time, default `6` / `0` |
 | `SCHEDULER_ON_START` | `1` (default) or `0` |
 | `YOUTUBE_API_KEY` | YouTube Data API key (free) |
+| `MM6_PACK_SLOTS` | Pack slots per day, default 12, max 48 |
 
 Extra endpoints:
 
