@@ -9,7 +9,9 @@ Endpoints:
   GET /latest.json        latest queue JSON
   GET /latest.md          latest queue markdown
   GET /dates              list of available queue dates
-  GET /queue/YYYY-MM-DD.md or .json
+  GET /queue/YYYY-MM-DD.json or .md
+  GET /pack/latest.json   latest high-volume pack (also .md and .csv)
+  GET /pack/YYYY-MM-DD.json, .md or .csv
   GET /products           products.json
   GET /actors             actors.json
   GET /status             last /run result
@@ -56,6 +58,8 @@ QUEUE_DIR = HERE / "queue"
 TRENDS_DIR = HERE / "trends"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.(md|json)$")
+PACK_NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.(md|json|csv)$")
+PACK_TYPES = {"json": "application/json; charset=utf-8", "md": "text/markdown; charset=utf-8", "csv": "text/csv; charset=utf-8"}
 ID_RE = re.compile(r"^[a-z0-9-]+$")
 
 STATE_LOCK = threading.Lock()
@@ -275,6 +279,7 @@ class Handler(BaseHTTPRequestHandler):
                 + (
                     f"<p>Latest queue: <b>{html.escape(day)}</b> "
                     f"<a href='/latest.md'>markdown</a> · <a href='/latest.json'>JSON</a> · "
+                    f"<a href='/pack/latest.md'>daily pack</a> · <a href='/pack/latest.csv'>pack CSV</a> · "
                     f"<a href='/dates'>all dates</a> · <a href='/products'>products</a> · "
                     f"<a href='/actors'>actors</a> · <a href='/status'>run status</a></p>"
                     if day
@@ -308,6 +313,30 @@ class Handler(BaseHTTPRequestHandler):
                 return
             ctype = "application/json; charset=utf-8" if name.endswith(".json") else "text/markdown; charset=utf-8"
             self.send_bytes(raw, ctype)
+            return
+
+        if path.startswith("/pack/"):
+            rest = path[len("/pack/"):]
+            day = latest_date()
+            if rest.startswith("latest."):
+                ext = rest[len("latest."):]
+                name = f"{day}.pack.{ext}" if day and ext in PACK_TYPES else ""
+            elif PACK_NAME_RE.match(rest):
+                stem, ext = rest.rsplit(".", 1)
+                name = f"{stem}.pack.{ext}"
+            else:
+                name = ""
+            if not name:
+                self.send_json({"error": "pack file not found"}, 404)
+                return
+            try:
+                raw = (QUEUE_DIR / name).read_bytes()
+            except OSError:
+                raw = None
+            if raw is None:
+                self.send_json({"error": "pack file not found"}, 404)
+                return
+            self.send_bytes(raw, PACK_TYPES[name.rsplit(".", 1)[1]])
             return
 
         if path == "/run":
