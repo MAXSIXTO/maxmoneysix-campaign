@@ -161,7 +161,7 @@ def test_daily_job_offline() -> None:
             result = jobs.run_daily(date(2026, 12, 25))
             assert result["ok"] is True, result
             assert result["youtube"]["skipped"] is True, "daily job should call the YouTube upload helper"
-            assert result["pack"]["ok"] is True, result["pack"]
+            assert result["pack"]["ok"] is True and result["pack"]["ready_to_send"] is True, result["pack"]
             assert (root / "queue" / "2026-12-25.pack.csv").is_file()
             assert result["trend"]["link"] == "https://www.youtube.com/@a/video/1"
             day = json.loads((root / "queue" / "2026-12-25.json").read_text(encoding="utf-8"))
@@ -246,7 +246,9 @@ def test_youtube_upload_and_duplicates() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         day = "2026-12-28"
-        link = "https://lareina.homes/products/test-product"
+        pack_payload = pack.build_pack(date(2026, 12, 28))
+        link = pack_payload["items"][0]["product"]["link"]
+        (root / f"{day}.pack.json").write_text(json.dumps(pack_payload), encoding="utf-8")
         (root / f"{day}.mp4").write_bytes(b"0123")
         (root / f"{day}.json").write_text(json.dumps({
             "product": {"name": "Tee", "link": link},
@@ -262,6 +264,12 @@ def test_youtube_upload_and_duplicates() -> None:
             youtube._token = lambda fields: {"access_token": "a"}
             original_verify = youtube.verify_channel
             youtube.verify_channel = lambda access: "test"
+            tampered = json.loads(json.dumps(pack_payload))
+            tampered["items"][0]["x_post"] = "no link, no disclosure"
+            (root / f"{day}.pack.json").write_text(json.dumps(tampered), encoding="utf-8")
+            blocked = youtube.upload_day(day, root, root)
+            assert blocked["ok"] is False and blocked.get("blocked") is True and not rows, "pre-send gate must block upload"
+            (root / f"{day}.pack.json").write_text(json.dumps(pack_payload), encoding="utf-8")
             youtube.start_session = fail
             assert youtube.upload_day(day, root, root)["ok"] is False and not rows, "claim released"
             youtube.start_session = lambda *a, **k: "https://www.googleapis.com/x"
