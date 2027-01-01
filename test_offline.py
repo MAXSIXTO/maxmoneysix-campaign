@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import os
@@ -16,6 +17,7 @@ from pathlib import Path
 
 import campaign
 import jobs
+import pack
 import youtube
 import trends
 
@@ -159,6 +161,8 @@ def test_daily_job_offline() -> None:
             result = jobs.run_daily(date(2026, 12, 25))
             assert result["ok"] is True, result
             assert result["youtube"]["skipped"] is True, "daily job should call the YouTube upload helper"
+            assert result["pack"]["ok"] is True, result["pack"]
+            assert (root / "queue" / "2026-12-25.pack.csv").is_file()
             assert result["trend"]["link"] == "https://www.youtube.com/@a/video/1"
             day = json.loads((root / "queue" / "2026-12-25.json").read_text(encoding="utf-8"))
             check_day(day)
@@ -172,6 +176,37 @@ def test_daily_job_offline() -> None:
             jobs.STATE_DIR, jobs.LAST_FILE, trends.TRENDS_DIR = old_state, old_last, old_trends
             trends.scan, campaign.OUT_DIR = old_scan, old_outdir
             youtube.upload_day = old_upload
+
+
+def test_pack_offline() -> None:
+    payload = pack.build_pack(date(2027, 1, 2))
+    slots = pack.slot_count()
+    assert payload["slots"] == slots and len(payload["items"]) == slots
+    parts = [item["part"] for item in payload["items"]]
+    assert parts == list(range(parts[0], parts[0] + slots)), "series parts must be continuous"
+    times = [item["post_at_utc"] for item in payload["items"]]
+    assert times == sorted(times), "slot times must be in order"
+    for item in payload["items"]:
+        assert not pack.validate_item(item), pack.validate_item(item)
+        video = item["video"]
+        assert video["spoken_lines"][0] == item["hook"], "hook must open the video"
+        assert video["spoken_lines"][-1] == pack.SIGNOFF, "exact sign-off must close the video"
+        assert item["x_post"].count(item["product"]["link"]) == 1
+        assert "#ad" in item["x_post"].lower()
+    wide = pack.build_pack(date(2027, 1, 3), slots=pack.MAX_SLOTS)
+    assert len(wide["items"]) == pack.MAX_SLOTS
+    for item in wide["items"]:
+        errors = pack.validate_item(item)
+        assert not errors, (item["product"]["id"], errors)
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = pack.write_pack(payload, Path(tmp))
+        assert paths["json"].is_file() and paths["md"].is_file() and paths["csv"].is_file()
+        rows = list(csv.DictReader(paths["csv"].open(encoding="utf-8")))
+        assert len(rows) == 3 * slots
+        assert {r["platform"] for r in rows} == {"x", "pinterest", "video"}
+        md = paths["md"].read_text(encoding="utf-8")
+        assert "PROHIBIDO Part" in md and "X / Twitter post" in md and "Pinterest pin" in md
+        assert "amazon.com" not in md.lower() and "tag=" not in md.lower()
 
 
 class FakeResponse:
@@ -289,7 +324,7 @@ def test_youtube_verify() -> None:
 
 def main() -> int:
     tests = [test_default_rotation, test_explicit_actor_and_product, test_fallback_and_bad_host, test_cli_and_outputs,
-             test_store_host_allowlist, test_scheduler_next_run, test_daily_job_offline,
+             test_store_host_allowlist, test_scheduler_next_run, test_daily_job_offline, test_pack_offline,
              test_youtube_upload_and_duplicates, test_youtube_verify]
     for test in tests:
         test()
