@@ -8,7 +8,7 @@ same products.json and actors.json that campaign.py uses. Each slot carries:
   - one 18-30 second short-video script, shot list, prompt and caption
 
 Env:
-  MM6_PACK_SLOTS   slots per day, default 12, max 48
+  MM6_PACK_SLOTS   slots per day, default 12, max 120 (120 = 10x = 360 posts/day)
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import campaign
 HERE = Path(__file__).resolve().parent
 SERIES_START = date(2027, 1, 1)
 DEFAULT_SLOTS = 12
-MAX_SLOTS = 48
+MAX_SLOTS = 120
 SIGNOFF = "You did not see this from me. The picks are on my page."
 SIGNOFF_SHORT = "You did not see this from me."
 ALLOWED_HOSTS = campaign.ALLOWED_HOSTS
@@ -45,16 +45,23 @@ HOOKS = [
     ("es", "Prohibido: una corona que pasa de mano en mano."),
     ("es", "Prohibido: lo que ella escondió bajo la chaqueta."),
     ("en", "Forbidden: the crown that was never meant for daylight."),
+    ("en", "Forbidden: one crown hidden under a jacket."),
+    ("en", "Forbidden: one glance that stayed a second too long."),
+    ("es", "Prohibido: una mirada que nadie debió ver."),
+    ("es", "Prohibido: la pieza que todos buscan de noche."),
 ]
 
 ROMANCE_FULL = [
     "Two hands reach for the same crown. Nobody lets go first.",
     "{lead} and {second}: one glance across the room, one held breath. The piece stays between them.",
     "One look from {lead}. One step closer from {second}. The piece stays between them.",
+    "{lead} holds the piece. {second} holds the look. Nobody speaks.",
+    "One hand on the product. One hand on the door. A held breath.",
 ]
 ROMANCE_SHORT = [
     "Two hands, one crown. One held breath.",
     "One look. One touch. The piece between them.",
+    "One glance. One touch. Nobody moves.",
 ]
 
 NARCO_FULL = [
@@ -62,10 +69,13 @@ NARCO_FULL = [
     "Someone across the room already knows. Keep it out of sight.",
     "A warning in the mirror. Keep the crown close.",
     "The door opens behind them. They do not turn around.",
+    "Headlights sweep the wall. Someone followed them home.",
+    "A phone lights up in the dark. The warning is short.",
 ]
 NARCO_SHORT = [
     "A rival is watching. Keep it close.",
     "A warning at the door. Keep it close.",
+    "A door closes somewhere behind them.",
 ]
 
 FILLERS = ["The crown stays on.", "Paid link in the caption."]
