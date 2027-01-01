@@ -6,6 +6,9 @@ Standard library only. One daily job does two things:
   2. Build the day's queue (campaign.build_day) and the day's high-volume pack
      (pack.build_pack). Writes queue/YYYY-MM-DD.* and queue/YYYY-MM-DD.pack.*.
 
+The daily job also runs the pre-send gate (presend.check_pack) on the pack and
+reports ready_to_send. No item may be sent until that gate passes.
+
 The scheduler thread runs the job once a day at RUN_HOUR_UTC:RUN_MINUTE_UTC
 (default 06:00 UTC). If today has no queue yet when the server starts, the job
 runs on start (SCHEDULER_ON_START=0 turns this off).
@@ -29,6 +32,7 @@ from pathlib import Path
 
 import campaign
 import pack
+import presend
 import trends
 import youtube
 
@@ -137,11 +141,20 @@ def run_daily(day: date | None = None, product: str | None = None, actor: str | 
         try:
             pack_payload = pack.build_pack(day, product=product, actor=actor)
             pack_files = pack.write_pack(pack_payload, campaign.OUT_DIR)
+            # Pre-send gate: no item may be sent until this passes.
+            gate = presend.check_pack(pack_payload)
             pack_result = {
                 "ok": True,
+                "ready_to_send": gate["ok"],
                 "slots": pack_payload["slots"],
                 "first_part": pack_payload["items"][0]["part"],
                 "last_part": pack_payload["items"][-1]["part"],
+                "presend": {
+                    "ok": gate["ok"],
+                    "checked": gate["checked"],
+                    "failed": gate["failed"],
+                    "approval": gate["approval"],
+                },
                 "files": {key: path.name for key, path in pack_files.items()},
             }
         except Exception as exc:
