@@ -2,7 +2,8 @@
 """Upload videos/YYYY-MM-DD.mp4 to YouTube. Standard library only.
 
 A Cloudflare D1 ledger blocks duplicates. With no ledger, nothing is uploaded.
-Secrets come from the environment and are never logged.
+The pre-send gate (presend.py) must pass for the day's pack before any upload
+starts. Secrets come from the environment and are never logged.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import media  # shared video lookup and caption/store-link checks
+import presend  # pre-send gate: no upload without a passing pack
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -192,11 +194,27 @@ def upload_day(day: str, video_dir: Path | None = None, queue_dir: Path | None =
     path = media.find_video(day, video_dir)
     if path is None:
         return {**base, "skipped": True, "reason": f"No video file. Add videos/{day}.mp4."}
+    blocked = {**base, "ok": False, "blocked": True}
     claimed = sending = False
     try:
         caption, link = media.caption_for(day, queue_dir)
         folder = Path(queue_dir) if queue_dir else media.QUEUE_DIR
         payload = json.loads((folder / f"{day}.json").read_text(encoding="utf-8"))
+        # Pre-send gate: the day's pack must pass before any upload starts.
+        pack_path = folder / f"{day}.pack.json"
+        if not pack_path.is_file():
+            return {**blocked, "reason": f"Pre-send blocked: missing {pack_path.name}"}
+        try:
+            pack_payload = json.loads(pack_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {**blocked, "reason": "Pre-send blocked: pack file unreadable"}
+        gate = presend.check_pack(pack_payload)
+        if not gate["ok"]:
+            detail = "; ".join(err for failure in gate["failures"] for err in failure["errors"])[:300]
+            return {**blocked, "reason": "Pre-send blocked: " + detail}
+        approved_links = {str((item.get("product") or {}).get("link") or "") for item in pack_payload.get("items", [])}
+        if link not in approved_links:
+            return {**blocked, "reason": "Pre-send blocked: product link is not in the approved pack"}
         name = str((payload.get("product") or {}).get("name") or "MAXMONEYSIX")
         md = payload.get("metadata") or {}
         title = str(md.get("title") or name).replace("<", "").replace(">", "").replace("\n", " ")[:100]
