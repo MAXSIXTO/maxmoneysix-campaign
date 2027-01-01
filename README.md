@@ -39,12 +39,12 @@ default actor is Maximo. Pass `--product` and `--actor` to pick exact ids from
 ## The daily pack
 
 The daily job also writes a high-volume pack: `queue/YYYY-MM-DD.pack.json`,
-`.md` and `.csv`. Each of the `MM6_PACK_SLOTS` slots (default 12, max 48)
+`.md` and `.csv`. Each of the `MM6_PACK_SLOTS` slots (default 12, max 120)
 carries an X post, a Pinterest pin and an 18-30 second short-video script in
 the PROHIBIDO format (Forbidden Narco Romance). Slots are spaced evenly across
 the UTC day and use one continuous series part number. The CSV has one row per
 post and is ready for a bulk scheduler. Set `MM6_PACK_SLOTS` in Render to
-change the daily volume.
+change the daily volume. At 120 slots the pack is 360 posts per day.
 
 ## Run the pipeline
 
@@ -118,7 +118,7 @@ Env vars:
 | `RUN_HOUR_UTC` / `RUN_MINUTE_UTC` | Daily run time, default `6` / `0` |
 | `SCHEDULER_ON_START` | `1` (default) or `0` |
 | `YOUTUBE_API_KEY` | YouTube Data API key (free) |
-| `MM6_PACK_SLOTS` | Pack slots per day, default 12, max 48 |
+| `MM6_PACK_SLOTS` | Pack slots per day, default 12, max 120 (120 = 360 posts per day) |
 
 Extra endpoints:
 

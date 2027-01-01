@@ -15,7 +15,7 @@ Env vars:
   RUN_HOUR_UTC         0-23, default 6
   RUN_MINUTE_UTC       0-59, default 0
   SCHEDULER_ON_START   1 (default) or 0
-  MM6_PACK_SLOTS       slots per day in the pack, default 12, max 48
+  MM6_PACK_SLOTS       slots per day in the pack, default 12, max 120
 """
 
 from __future__ import annotations
